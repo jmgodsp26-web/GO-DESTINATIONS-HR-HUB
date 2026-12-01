@@ -14,6 +14,7 @@ export function auditTone(action: string): { icon: AuditIcon; color: 'good' | 'b
   if (a.includes('signed in') || a.includes('sign in')) return { icon: 'signin', color: 'calm' };
   if (a.includes('password')) return { icon: 'password', color: 'warm' };
   if (a.includes('announcement')) return { icon: 'announcement', color: 'warm' };
+  if (a.includes('hr policy')) return { icon: 'document', color: a.includes('deleted') ? 'bad' : 'calm' };
   if (a.includes('document')) return { icon: 'document', color: a.includes('deleted') ? 'bad' : 'calm' };
   if (a.includes('onboarding') || a.includes('checklist')) return { icon: 'onboarding', color: 'calm' };
   if (a.includes('settings')) return { icon: 'settings', color: 'warm' };

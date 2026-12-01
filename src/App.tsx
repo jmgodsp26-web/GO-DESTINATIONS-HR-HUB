@@ -26,6 +26,7 @@ const AdminLeaveRequests = lazy(() => import('./components/admin/AdminLeaveReque
 const CompanyCalendar = lazy(() => import('./components/admin/CompanyCalendar').then(module => ({ default: module.CompanyCalendar })));
 const AuditLogsView = lazy(() => import('./components/admin/AuditLogsView').then(module => ({ default: module.AuditLogsView })));
 const DocumentsView = lazy(() => import('./components/documents/DocumentsView').then(module => ({ default: module.DocumentsView })));
+const PoliciesView = lazy(() => import('./components/policies/PoliciesView').then(module => ({ default: module.PoliciesView })));
 const ReportsView = lazy(() => import('./components/reports/ReportsView').then(module => ({ default: module.ReportsView })));
 const SettingsView = lazy(() => import('./components/settings/SettingsView').then(module => ({ default: module.SettingsView })));
 const NotificationsView = lazy(() => import('./components/notifications/NotificationsView').then(module => ({ default: module.NotificationsView })));
@@ -135,6 +136,7 @@ const MainApp: React.FC = () => {
               {currentTab === 'calendar' && <CompanyCalendar />}
               {currentTab === 'holidays' && <HolidaysView />}
               {currentTab === 'documents' && <DocumentsView />}
+              {currentTab === 'policies' && <PoliciesView />}
               {currentTab === 'notifications' && (
                 <NotificationsView onNavigateTab={handleTabChange} />
               )}
@@ -152,6 +154,7 @@ const MainApp: React.FC = () => {
                 'calendar',
                 'holidays',
                 'documents',
+                'policies',
                 'notifications',
                 'settings',
               ].includes(currentTab) && (
@@ -174,6 +177,7 @@ const MainApp: React.FC = () => {
               {currentTab === 'calendar' && <CompanyCalendar />}
               {currentTab === 'holidays' && <HolidaysView />}
               {currentTab === 'documents' && <DocumentsView />}
+              {currentTab === 'policies' && <PoliciesView />}
               {currentTab === 'reports' && <ReportsView />}
               {currentTab === 'audit-logs' && <AuditLogsView />}
               {currentTab === 'notifications' && (
@@ -194,6 +198,7 @@ const MainApp: React.FC = () => {
                 'calendar',
                 'holidays',
                 'documents',
+                'policies',
                 'reports',
                 'audit-logs',
                 'notifications',

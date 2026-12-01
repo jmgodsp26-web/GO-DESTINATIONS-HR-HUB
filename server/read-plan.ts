@@ -24,6 +24,7 @@ export const READ_TABLES = {
   '/audit-logs': ['auditLogs'],
   '/documents': ['employeeDocuments'],
   '/my-documents': ['employeeDocuments'],
+  '/policies': ['hrPolicies'],
   '/announcements': ['announcements', 'announcementReceipts'],
   // Reading notifications generates daily reminders: these collections must
   // still be committed atomically, including each task's last_reminded value.
@@ -66,6 +67,7 @@ export function writeTablesFor(method: string, pathname: string) {
   if ((method === 'POST' && /^\/admin\/employees\/[^/]+\/documents$/.test(route)) ||
       (method === 'DELETE' && /^\/admin\/employees\/[^/]+\/documents\/[^/]+$/.test(route))) return ['users', 'sessions', 'employeeDocuments', 'auditLogs'] as const;
   if (method === 'PATCH' && route === '/settings') return ['users', 'sessions', 'auditLogs'] as const;
+  if (method === 'PATCH' && /^\/policies\/[^/]+$/.test(route)) return ['users', 'sessions', 'hrPolicies', 'auditLogs'] as const;
   // Sign-in needs accounts, throttling counters and the append-only audit log,
   // never the whole HR dataset. Only the caller's existing session is loaded.
   if (method === 'POST' && route === '/auth/login') return ['users', 'sessions', 'loginAttempts', 'auditLogs'] as const;

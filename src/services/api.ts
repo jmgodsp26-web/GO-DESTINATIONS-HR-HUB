@@ -19,6 +19,7 @@ import {
   LeaveType,
   UserRole,
   EmployeeDocument,
+  HrPolicy,
   HolidayShiftRequest,
   HolidayStaffingCoverage,
 } from '../types';
@@ -72,7 +73,39 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   finally { if (authentication) reads.reset(); else reads.clear(); }
 }
 
+/** Sends a PDF as the raw request body, reporting upload progress (0–1). */
+function uploadPdf<T>(endpoint: string, method: 'POST' | 'PUT', file: File, headers: Record<string, string>, onProgress?: (share: number) => void): Promise<T> {
+  reads.clear();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, endpoint);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress?.(event.loaded / event.total); };
+    xhr.onerror = () => reject(new Error('The upload was interrupted. Check your connection and try again.'));
+    xhr.onload = () => {
+      reads.clear();
+      let data: any = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
+      if (xhr.status === 401 && typeof window !== 'undefined') { reads.reset(); window.dispatchEvent(new CustomEvent('auth:expired', { detail: { message: data.error } })); }
+      reject(new Error(data.error || (xhr.status === 413 ? 'The PDF is larger than 10 MB. Please compress it and try again.' : 'The upload failed. Please try again.')));
+    };
+    xhr.send(file);
+  });
+}
+
 export const api = {
+  getPolicies(): Promise<HrPolicy[]> { return request('/api/policies'); },
+  uploadPolicy(file: File, title: string, notify: boolean, onProgress?: (share: number) => void): Promise<HrPolicy> {
+    return uploadPdf('/api/policies', 'POST', file, { 'X-Policy-Title': encodeURIComponent(title), 'X-File-Name': encodeURIComponent(file.name), 'X-Notify': notify ? '1' : '0' }, onProgress);
+  },
+  replacePolicyFile(id: string, file: File, notify: boolean, onProgress?: (share: number) => void): Promise<HrPolicy> {
+    return uploadPdf(`/api/policies/${encodeURIComponent(id)}/file`, 'PUT', file, { 'X-File-Name': encodeURIComponent(file.name), 'X-Notify': notify ? '1' : '0' }, onProgress);
+  },
+  renamePolicy(id: string, title: string): Promise<HrPolicy> { return request(`/api/policies/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }); },
+  deletePolicy(id: string): Promise<{ success: boolean }> { return request(`/api/policies/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   getWorkSchedule(employeeId?: string): Promise<WorkScheduleView> {
     return request(employeeId ? `/api/employees/${encodeURIComponent(employeeId)}/work-schedule` : '/api/work-schedule');
   },

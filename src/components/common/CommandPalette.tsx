@@ -24,6 +24,7 @@ import {
   Settings as SettingsIcon,
   Bell,
   Megaphone,
+  BookOpen,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -71,6 +72,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   // Build command list based on role
   const allCommands: CommandItem[] = [
     { id: 'nav-announcements', category: 'Navigation', title: 'Announcements', subtitle: 'Company updates, HR reminders, and policies', icon: Megaphone, action: () => { onNavigate('announcements'); onClose(); } },
+    { id: 'nav-policies', category: 'Navigation', title: 'HR Policies', subtitle: 'Company handbook, leave, allowance and work-from-home policies', icon: BookOpen, action: () => { onNavigate('policies'); onClose(); } },
     ...(user?.role === 'admin' ? [{
       id: 'switch-workspace', category: 'Navigation' as const,
       title: isAdmin ? 'My Workspace' : 'Administration',

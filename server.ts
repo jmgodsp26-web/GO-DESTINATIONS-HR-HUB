@@ -2,13 +2,16 @@ import { AnnouncementError } from './server/announcements.js';
 import { OnboardingError } from './server/onboarding.js';
 import { visibleCoverage } from './server/coverage.js';
 import { decodeUpload } from './server/files.js';
+import { PolicyError, policyFiles } from './server/policy-files.js';
+import { MAX_POLICY_BYTES } from './src/utils/policies.js';
+import type { HRDatabase } from './server/db.js';
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { createServer as createViteServer } from 'vite';
-import { db } from './server/db.js';
+import { db, policyFileUrl } from './server/db.js';
 import { transact, initializeDatabase } from './server/persistence.js';
 import { readPlanFor, writeTablesFor, sessionIdFor } from './server/read-plan.js';
 import { personalDashboard, administrationDashboard } from './server/dashboard.js';
@@ -91,7 +94,9 @@ app.use('/api/auth/login', loginLimiter);
 app.use(express.json({ limit: '10mb' }));
 app.use('/api', (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    if (req.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return res.status(415).json({ error: 'Please submit JSON requests.' });
+    const type = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+    const policyUpload = (req.method === 'POST' && /^\/policies\/?$/.test(req.path)) || (req.method === 'PUT' && /^\/policies\/[^/]+\/file\/?$/.test(req.path));
+    if (policyUpload ? type !== 'application/pdf' : type !== 'application/json') return res.status(415).json({ error: policyUpload ? 'Upload the policy as a PDF file.' : 'Please submit JSON requests.' });
     const origin = req.get('origin');
     const expected = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`;
     if (origin && origin !== expected) return res.status(403).json({ error: 'Request origin not allowed.' });
@@ -106,6 +111,89 @@ function sessionToken(req: Request): string {
   return item ? item.slice(COOKIE.length + 1) : '';
 }
 const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV !== 'test', sameSite: 'lax' as const, path: '/', maxAge: 8 * 60 * 60 * 1000 };
+
+// --- HR POLICY FILES ---
+// PDF bytes are stored outside the HR transaction (server/policy-files.ts). Each route
+// checks the session in a short transaction, moves the bytes, then commits the record.
+// Listing and renaming are ordinary transactional routes further down.
+const POLICY_WRITE_TABLES = ['users', 'sessions', 'hrPolicies', 'auditLogs', 'notifications'] as const;
+async function policyStep<T>(req: Request, admin: boolean, write: boolean, step: (database: HRDatabase, user: UserProfile) => T): Promise<T> {
+  const token = sessionToken(req);
+  if (!token) throw new PolicyError('Authentication required. Please log in.', 401);
+  const sessionId = sessionIdFor(token);
+  return transact(async database => {
+    const user = database.getUserByToken(token);
+    if (!user) throw new PolicyError('Session expired or invalid token. Please log in again.', 401);
+    if (database.requiresPasswordChange(user.id)) throw new PolicyError('Please change your temporary password before continuing.', 403);
+    if (admin && user.role !== 'admin') throw new PolicyError('Access denied. Administrative privileges required.', 403);
+    return { result: step(database, user), commit: write };
+  }, write
+    ? { writeTables: [...POLICY_WRITE_TABLES], writeSessionId: sessionId, authSessionId: sessionId }
+    : { readPlan: { sessionId, tables: ['users', 'sessions', 'hrPolicies'] }, authSessionId: sessionId });
+}
+function policyFailure(res: Response, error: unknown) {
+  if (error instanceof PolicyError) return res.status(error.status).json({ error: error.message });
+  if ((error as any)?.type === 'entity.too.large') return res.status(413).json({ error: 'The PDF is larger than 10 MB. Please compress it and try again.' });
+  console.error('HR policy request failed:', error);
+  res.status(503).json({ error: 'HR Policies is temporarily unavailable. Nothing was changed. Please try again.' });
+}
+const pdfBody = express.raw({ type: 'application/pdf', limit: MAX_POLICY_BYTES });
+const readPdf = (req: Request, res: Response) => new Promise<Buffer>((resolve, reject) => pdfBody(req, res, error => error ? reject(error) : resolve(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0))));
+const header = (req: Request, name: string) => { try { return decodeURIComponent(req.get(name) || ''); } catch { return ''; } };
+const withUrl = <T extends { id: string; file_name: string }>(policy: T) => ({ ...policy, file_url: policyFileUrl(policy) });
+
+app.get(['/api/policies/:id/file', '/api/policies/:id/file/:name'], async (req, res) => {
+  try {
+    const policy = await policyStep(req, false, false, (database, user) => database.policyFile(user, req.params.id));
+    const bytes = await policyFiles().get(policy);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(policy.file_name).replace(/'/g, '%27')}`);
+    res.end(bytes);
+  } catch (error) { policyFailure(res, error); }
+});
+
+app.post('/api/policies', async (req, res) => {
+  const store = policyFiles();
+  let stored: Awaited<ReturnType<typeof store.put>> | undefined;
+  try {
+    const title = header(req, 'x-policy-title'), fileName = header(req, 'x-file-name'), notify = req.get('x-notify') === '1';
+    await policyStep(req, true, false, (database, user) => database.assertPolicyUpload(user, title));
+    stored = await store.put(await readPdf(req, res));
+    const file = stored;
+    const policy = await policyStep(req, true, true, (database, user) => database.addPolicy(user, { title, file_name: fileName, file, notify }));
+    res.status(201).json(withUrl(policy));
+  } catch (error) {
+    if (stored) await store.remove(stored.file_id, stored.chunk_count).catch(() => {});
+    policyFailure(res, error);
+  }
+});
+
+app.put('/api/policies/:id/file', async (req, res) => {
+  const store = policyFiles();
+  let stored: Awaited<ReturnType<typeof store.put>> | undefined;
+  try {
+    const fileName = header(req, 'x-file-name'), notify = req.get('x-notify') === '1';
+    await policyStep(req, true, false, (database, user) => database.assertPolicyUpload(user, undefined, req.params.id));
+    stored = await store.put(await readPdf(req, res));
+    const file = stored;
+    const { policy, previous } = await policyStep(req, true, true, (database, user) => database.replacePolicyFile(user, req.params.id, { file_name: fileName, file, notify }));
+    stored = undefined;
+    await store.remove(previous.file_id, previous.chunk_count).catch(error => console.error('Old policy file was not removed:', error));
+    res.json(withUrl(policy));
+  } catch (error) {
+    if (stored) await store.remove(stored.file_id, stored.chunk_count).catch(() => {});
+    policyFailure(res, error);
+  }
+});
+
+app.delete('/api/policies/:id', async (req, res) => {
+  try {
+    const removed = await policyStep(req, true, true, (database, user) => database.removePolicy(user, req.params.id));
+    await policyFiles().remove(removed.file_id, removed.chunk_count).catch(error => console.error('Deleted policy file was not removed:', error));
+    res.json({ success: true });
+  } catch (error) { policyFailure(res, error); }
+});
 
 // Hold the response until the entire HR operation commits. Each transaction retry
 // receives a fresh database and router dispatch; failed operations do not persist.
@@ -789,6 +877,13 @@ apiRouter.delete('/api/notifications', authMiddleware, (req: AuthenticatedReques
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }
+});
+
+apiRouter.get('/api/policies', authMiddleware, (req: AuthenticatedRequest, res) => {
+  try { res.json(db.listPolicies(req.user!)); } catch (error) { policyFailure(res, error); }
+});
+apiRouter.patch('/api/policies/:id', adminOnlyMiddleware, (req: AuthenticatedRequest, res) => {
+  try { res.json(withUrl(db.renamePolicy(req.user!, req.params.id, req.body?.title))); } catch (error) { policyFailure(res, error); }
 });
 
 apiRouter.get('/api/documents', authMiddleware, (req: AuthenticatedRequest, res) => {

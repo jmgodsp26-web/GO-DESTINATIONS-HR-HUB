@@ -928,3 +928,75 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
   .go-polished::before, .go-polished::after { animation: none !important; }
 }
 .go-directory-pc { height: 22px; margin-top: 4px; padding: 0 9px; font-size: 11.5px; }
+
+/* ---------- HR Policies ---------- */
+.go-policy-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.go-policy-search { flex: 1 1 320px; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1.5px solid var(--go-line); border-radius: 999px; background: #fff; color: var(--go-text-muted); }
+.go-policy-search:focus-within { border-color: var(--go-blue); box-shadow: 0 0 0 4px #3A5D831F; }
+.go-policy-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 15px; color: var(--go-navy); }
+.go-policy-count { font-size: 13px; font-weight: 800; color: var(--go-text-muted); }
+.go-policy-list { border: 1.5px solid var(--go-line); border-radius: 24px; background: #fff; overflow: hidden; }
+.go-policy-list ul { margin: 0; padding: 0; list-style: none; }
+.go-policy-list { --policy-actions: 136px; }
+.go-policy-list.can-manage { --policy-actions: 268px; }
+.go-policy-head, .go-policy-row { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(110px, .8fr) minmax(130px, 1fr) 72px var(--policy-actions); align-items: center; gap: 16px; padding: 0 22px; }
+.go-policy-head { min-height: 46px; background: var(--go-cloud); color: var(--go-text-muted); font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.go-policy-row { min-height: 74px; border-top: 1px solid var(--go-line); transition: background-color .2s; }
+.go-policy-row:hover { background: #F7F9FC; }
+.go-policy-name { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.go-policy-name > div { min-width: 0; }
+.go-policy-name a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; color: var(--go-navy); text-decoration: none; }
+.go-policy-name a:hover { color: var(--go-orange-ink); text-decoration: underline; text-underline-offset: 4px; }
+.go-policy-name small { display: flex; align-items: center; gap: 8px; margin-top: 2px; overflow: hidden; color: var(--go-text-muted); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+.go-policy-icon { position: relative; flex: none; width: 42px; height: 48px; display: grid; place-items: center; border-radius: 12px 18px 12px 12px; background: #FDECEC; color: #B42318; }
+.go-policy-icon b { position: absolute; bottom: 4px; font-size: 8.5px; font-weight: 900; letter-spacing: .04em; }
+.go-policy-icon svg { margin-top: -8px; }
+.go-chip.go-policy-fresh { height: 20px; padding: 0 8px; font-size: 11px; background: var(--go-tile); color: var(--go-blue); }
+.go-chip.go-policy-fresh.is-new { background: var(--go-cream); color: var(--go-orange-ink); }
+.go-policy-meta { font-size: 13.5px; color: var(--go-navy); font-variant-numeric: tabular-nums; }
+.go-policy-meta .go-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.go-policy-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.go-policy-actions .go-button { margin-right: 6px; text-decoration: none; }
+.go-policy-icon-button { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 50%; color: var(--go-text-muted); transition: background .2s, color .2s; }
+.go-policy-icon-button:hover:not(:disabled) { background: var(--go-cloud); color: var(--go-navy); }
+.go-policy-icon-button.is-danger:hover:not(:disabled) { background: #FFF1F2; color: #9F1239; }
+.go-policy-empty { padding: 48px 24px; border: 1.5px dashed var(--go-line); border-radius: 24px; background: #fff; text-align: center; }
+.go-policy-empty > span { width: 56px; height: 56px; display: inline-grid; place-items: center; margin-bottom: 12px; border-radius: 18px; background: var(--go-wash); color: var(--go-orange-ink); }
+.go-policy-empty h2 { font-family: var(--go-display); font-size: 21px; font-weight: 600; color: var(--go-navy); }
+.go-policy-empty p { max-width: 420px; margin: 6px auto 18px; color: var(--go-text-muted); }
+.go-policy-dialog { width: min(560px, calc(100vw - 24px)); padding: 0; }
+.go-policy-form { display: grid; gap: 16px; padding: 22px 26px 0; }
+.go-policy-form footer { display: flex; justify-content: flex-end; gap: 10px; margin: 4px -26px 0; padding: 16px 26px 20px; }
+.go-policy-note { margin: 0; color: var(--go-text-muted); font-size: 14px; line-height: 1.5; }
+.go-policy-note strong { color: var(--go-navy); }
+.go-policy-drop { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; border: 2px dashed var(--go-mist); border-radius: 20px; background: var(--go-cloud); color: var(--go-blue); text-align: center; transition: border-color .2s, background .2s; }
+.go-policy-drop.is-dragging { border-color: var(--go-orange); background: var(--go-wash); }
+.go-policy-drop.has-file { border-style: solid; border-color: #A7D8BE; background: #F1FAF5; color: #1F6B45; }
+.go-policy-drop p { margin: 0; display: grid; gap: 2px; }
+.go-policy-drop strong { color: var(--go-navy); font-size: 15px; overflow-wrap: anywhere; }
+.go-policy-drop span { color: var(--go-text-muted); font-size: 13px; }
+.go-policy-field { display: grid; gap: 6px; }
+.go-policy-field > span { font-weight: 800; font-size: 14px; color: var(--go-navy); }
+.go-policy-field input { min-height: 46px; padding: 0 14px; border: 1.5px solid var(--go-line); border-radius: 14px; font-size: 15px; color: var(--go-navy); }
+.go-policy-field input:focus { outline: none; border-color: var(--go-blue); box-shadow: 0 0 0 4px #3A5D831F; }
+.go-policy-field small { color: var(--go-text-muted); font-size: 12.5px; }
+.go-policy-check { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--go-navy); }
+.go-policy-check input { width: 18px; height: 18px; accent-color: var(--go-orange); }
+.go-policy-error { margin: 0; padding: 10px 14px; border-radius: 12px; background: #FFF1F2; color: #9F1239; font-size: 13.5px; font-weight: 700; }
+.go-policy-progress { position: relative; height: 30px; border-radius: 999px; background: var(--go-cloud); overflow: hidden; }
+.go-policy-progress > span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--go-orange), var(--go-orange-hi)); transition: width .2s; }
+.go-policy-progress small { position: relative; display: block; line-height: 30px; text-align: center; font-size: 12.5px; font-weight: 800; color: var(--go-navy); }
+.go-native-dialog .go-button.go-policy-delete { background: #BE123C; color: #fff; border-color: #BE123C; box-shadow: 0 4px 0 #881337; }
+.go-native-dialog .go-button.go-policy-delete:hover:not(:disabled) { background: #9F1239; }
+@media (max-width: 860px) {
+  .go-policy-head { display: none; }
+  .go-policy-row { grid-template-columns: 1fr auto; grid-template-areas: "name name" "updated size" "by actions"; gap: 8px 12px; padding: 14px 16px; }
+  .go-policy-name { grid-area: name; }
+  .go-policy-row > .go-policy-meta:nth-of-type(1) { grid-area: updated; }
+  .go-policy-row > .go-policy-meta:nth-of-type(2) { grid-area: by; }
+  .go-policy-row > .go-policy-meta:nth-of-type(3) { grid-area: size; text-align: right; }
+  .go-policy-meta::before { content: attr(data-label) " · "; color: var(--go-text-muted); font-size: 12px; font-weight: 700; }
+  .go-policy-row > .go-policy-meta:nth-of-type(2)::before { content: none; }
+  .go-policy-actions { grid-area: actions; flex-wrap: wrap; }
+  .go-policy-name a { white-space: normal; }
+}
