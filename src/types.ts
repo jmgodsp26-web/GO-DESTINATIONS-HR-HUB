@@ -226,7 +226,7 @@ export interface AuditLog {
   user_id: string;
   user_name: string;
   user_role: UserRole;
-  target_type: 'employee' | 'leave_request' | 'holiday' | 'leave_balance' | 'security' | 'announcement' | 'onboarding' | 'settings' | 'employee_document';
+  target_type: 'employee' | 'leave_request' | 'holiday' | 'leave_balance' | 'security' | 'announcement' | 'onboarding' | 'settings' | 'employee_document' | 'hr_policy';
   target_id: string;
   details: string;
   timestamp: string;
@@ -327,6 +327,22 @@ export interface EmployeeDocument {
   mime_type?: string;
   uploaded_at: string;
   uploaded_by_name: string;
+}
+
+/** An HR policy PDF. The file itself is stored separately and fetched from file_url. */
+export interface HrPolicy {
+  id: string;
+  title: string;
+  file_name: string;
+  file_id: string;
+  file_size: number;
+  sha256: string;
+  chunk_count: number;
+  uploaded_at: string;
+  updated_at: string;
+  updated_by: string;
+  updated_by_name: string;
+  file_url?: string;
 }
 
 export interface CompanySettings {

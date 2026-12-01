@@ -7,6 +7,8 @@ import type { Announcement, AnnouncementView, AnnouncementReceipt, AnnouncementR
 import { validateProfileStorage } from './profile-validation.js';
 import { employeeCalendar } from '../src/utils/employeeCalendar.js';
 import { isProgramCoordinator } from '../src/utils/programCoordinator.js';
+import { cleanPolicyTitle, cleanPolicyFileName } from '../src/utils/policies.js';
+import { PolicyError, type StoredPolicyFile } from './policy-files.js';
 import type { WorkScheduleRules, WorkScheduleUpdate, WorkScheduleView } from '../src/types/workSchedule.js';
 import { validateWorkSchedule } from '../src/utils/workSchedule.js';
 import { workingDates, workingDays, holidayApplies } from '../src/utils/workingDays.js';
@@ -24,6 +26,7 @@ import {
   UserRole,
   LeaveType,
   EmployeeDocument,
+  HrPolicy,
   HolidayShiftRequest,
   HolidayShiftStatus,
   HolidayStaffingCoverage,
@@ -81,6 +84,9 @@ interface SessionRecord {
   expiresAt: number;
 }
 
+/** The address ends with the file name, so a browser tab or download shows it instead of "file". */
+export const policyFileUrl = (p: { id: string; file_name: string }) => `/api/policies/${encodeURIComponent(p.id)}/file/${encodeURIComponent(p.file_name)}`;
+const policyTitle = (value: unknown) => { try { return cleanPolicyTitle(value); } catch (error) { throw new PolicyError((error as Error).message); } };
 // Who counts as a Program Coordinator lives in one place, shared with the HR screens.
 export { isProgramCoordinator };
 
@@ -103,6 +109,7 @@ export class HRDatabase {
   private announcementImages: AnnouncementImage[] = [];
   private announcementReceipts: AnnouncementReceipt[] = [];
   private employeeDocuments: EmployeeDocument[] = [];
+  private hrPolicies: HrPolicy[] = [];
   private sessions: Map<string, SessionRecord> = new Map();
   private loginAttempts: { id: string; count: number; expiresAt: number }[] = [];
   private nextEmployeeNumber = 100;
@@ -163,6 +170,7 @@ export class HRDatabase {
       announcementImages: this.announcementImages,
       announcementReceipts: this.announcementReceipts,
       employeeDocuments: this.employeeDocuments,
+      hrPolicies: this.hrPolicies,
       companySettings: this.companySettings,
       sessions: Array.from(this.sessions.entries()),
       loginAttempts: this.loginAttempts,
@@ -227,6 +235,7 @@ export class HRDatabase {
     if (data.employeeDocuments) {
       this.employeeDocuments = data.employeeDocuments;
     }
+    this.hrPolicies = data.hrPolicies || [];
     if (data.companySettings) {
       this.companySettings = {
         ...this.companySettings,
@@ -2749,6 +2758,94 @@ export class HRDatabase {
     return this.employeeDocuments
       .filter((d) => d.employee_id === employeeId)
       .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime());
+  }
+
+  // --- HR POLICIES ---
+  // Every signed-in employee can read the policies; only HR administrators change them.
+  private policyActor(actor: UserProfile, admin = false): UserProfile {
+    const current = this.users.find(u => u.id === actor.id)?.profile;
+    if (!current || current.status !== 'active' || !['admin', 'employee'].includes(current.role)) throw new PolicyError('Access denied.', 403);
+    if (admin && current.role !== 'admin') throw new PolicyError('Only HR administrators can change HR policies.', 403);
+    return current;
+  }
+  private policyById(id: string): HrPolicy {
+    const policy = this.hrPolicies.find(p => p.id === id);
+    if (!policy) throw new PolicyError('This policy is no longer available.', 404);
+    return policy;
+  }
+  private uniquePolicyTitle(title: string, exceptId?: string) {
+    if (this.hrPolicies.some(p => p.id !== exceptId && p.title.toLowerCase() === title.toLowerCase())) {
+      throw new PolicyError(`A policy called "${title}" already exists. Replace its file instead, or choose another title.`, 409);
+    }
+  }
+  private notifyPolicy(actor: UserProfile, policy: HrPolicy, updated: boolean) {
+    const now = new Date().toISOString();
+    for (const u of this.users) {
+      if (u.id === actor.id || u.profile.status !== 'active') continue;
+      this.notifications.unshift({ id: 'notif-' + crypto.randomUUID(), user_id: u.id, type: 'system', read: false, created_at: now, link_tab: 'policies',
+        title: updated ? 'HR policy updated' : 'New HR policy', message: `"${policy.title}" ${updated ? 'has a new version' : 'is now available'} in HR Policies.` });
+    }
+  }
+  /** Checked before any file is stored, so a refused upload leaves nothing behind. */
+  public assertPolicyUpload(actor: UserProfile, title?: unknown, replaceId?: string) {
+    this.policyActor(actor, true);
+    if (replaceId) this.policyById(replaceId);
+    else this.uniquePolicyTitle(policyTitle(title));
+  }
+  public listPolicies(actor: UserProfile): HrPolicy[] {
+    this.policyActor(actor);
+    return [...this.hrPolicies]
+      .sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true, sensitivity: 'base' }))
+      .map(p => ({ ...p, file_url: policyFileUrl(p) }));
+  }
+  public policyFile(actor: UserProfile, id: string): HrPolicy {
+    this.policyActor(actor);
+    return { ...this.policyById(id) };
+  }
+  public addPolicy(actor: UserProfile, input: { title: unknown; file_name: unknown; file: StoredPolicyFile; notify?: boolean }): HrPolicy {
+    const admin = this.policyActor(actor, true);
+    const title = policyTitle(input.title);
+    this.uniquePolicyTitle(title);
+    if (this.hrPolicies.length >= 300) throw new PolicyError('HR Policies is full (300 documents). Remove an old policy first.');
+    const now = new Date().toISOString();
+    const policy: HrPolicy = { id: 'policy-' + crypto.randomUUID(), title, file_name: cleanPolicyFileName(input.file_name, title), ...input.file,
+      uploaded_at: now, updated_at: now, updated_by: admin.id, updated_by_name: admin.full_name };
+    this.hrPolicies.push(policy);
+    this.logAudit({ action: 'HR policy published', user_id: admin.id, user_name: admin.full_name, user_role: admin.role, target_type: 'hr_policy', target_id: policy.id,
+      details: `Published "${title}" (${policy.file_name}).` });
+    if (input.notify) this.notifyPolicy(admin, policy, false);
+    return { ...policy };
+  }
+  /** Points the policy at a newly stored file. Returns the previous file so the caller can delete it after commit. */
+  public replacePolicyFile(actor: UserProfile, id: string, input: { file_name: unknown; file: StoredPolicyFile; notify?: boolean }): { policy: HrPolicy; previous: StoredPolicyFile } {
+    const admin = this.policyActor(actor, true);
+    const policy = this.policyById(id);
+    const previous = { file_id: policy.file_id, file_size: policy.file_size, sha256: policy.sha256, chunk_count: policy.chunk_count };
+    Object.assign(policy, input.file, { file_name: cleanPolicyFileName(input.file_name, policy.title), updated_at: new Date().toISOString(), updated_by: admin.id, updated_by_name: admin.full_name });
+    this.logAudit({ action: 'HR policy file replaced', user_id: admin.id, user_name: admin.full_name, user_role: admin.role, target_type: 'hr_policy', target_id: policy.id,
+      details: `Uploaded a new version of "${policy.title}" (${policy.file_name}).` });
+    if (input.notify) this.notifyPolicy(admin, policy, true);
+    return { policy: { ...policy }, previous };
+  }
+  public renamePolicy(actor: UserProfile, id: string, rawTitle: unknown): HrPolicy {
+    const admin = this.policyActor(actor, true);
+    const policy = this.policyById(id);
+    const title = policyTitle(rawTitle);
+    if (title === policy.title) return { ...policy };
+    this.uniquePolicyTitle(title, id);
+    const before = policy.title;
+    Object.assign(policy, { title, updated_at: new Date().toISOString(), updated_by: admin.id, updated_by_name: admin.full_name });
+    this.logAudit({ action: 'HR policy renamed', user_id: admin.id, user_name: admin.full_name, user_role: admin.role, target_type: 'hr_policy', target_id: policy.id,
+      details: `Renamed "${before}" to "${title}".` });
+    return { ...policy };
+  }
+  public removePolicy(actor: UserProfile, id: string): HrPolicy {
+    const admin = this.policyActor(actor, true);
+    const policy = this.policyById(id);
+    this.hrPolicies = this.hrPolicies.filter(p => p.id !== id);
+    this.logAudit({ action: 'HR policy deleted', user_id: admin.id, user_name: admin.full_name, user_role: admin.role, target_type: 'hr_policy', target_id: policy.id,
+      details: `Deleted "${policy.title}" (${policy.file_name}).` });
+    return { ...policy };
   }
 
   public addEmployeeDocument(doc: {

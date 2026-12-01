@@ -21,6 +21,7 @@ import {
   Settings as SettingsIcon,
   Bell,
   Megaphone,
+  BookOpen,
 } from 'lucide-react';
 import { GoDestinationsLogo } from '../common/GoDestinationsLogo';
 import { GoBuddy } from '../common/GoBuddy';
@@ -88,6 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onTabChange, isOpe
         { id: 'announcements', label: 'Announcements', icon: Megaphone },
         { id: 'holidays', label: 'Company Holidays', icon: CalendarDays },
         { id: 'documents', label: 'My Documents', icon: FolderOpen },
+        { id: 'policies', label: 'HR Policies', icon: BookOpen },
       ],
     },
     {
@@ -126,6 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onTabChange, isOpe
       items: [
         { id: 'holidays', label: 'Holidays & Shifts', icon: CalendarDays },
         { id: 'documents', label: 'Documents', icon: FolderOpen },
+        { id: 'policies', label: 'HR Policies', icon: BookOpen },
         { id: 'reports', label: 'Reports', icon: BarChart3 },
         { id: 'audit-logs', label: 'Activity Log', icon: FileText },
       ],
@@ -272,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onTabChange, isOpe
                 <strong className="text-slate-900">Holiday Coverage:</strong> Approved holiday shifts earn leave credit under company policy.
               </p>
               <p>
-                <strong className="text-slate-900">Documents:</strong> Find your contracts, ID documents, and reviews in Documents.
+                <strong className="text-slate-900">Documents:</strong> Find your contracts, ID documents, and reviews in Documents. Company policies and the handbook are in HR Policies.
               </p>
               <p>
                 <strong className="text-slate-900">HR Support:</strong> For payroll, tax inquiries, or system access issues, reach out to <span className="text-[#3A5D83] font-medium">hr-operations@godestinations.com</span>.

@@ -27,6 +27,7 @@ export interface PersistentData {
   announcementImages?: import('./announcements.js').AnnouncementImage[];
   announcementReceipts?: any[];
   employeeDocuments?: any[];
+  hrPolicies?: import('../src/types.js').HrPolicy[];
   companySettings?: Record<string, any>;
   sessions?: [string, any][];
   loginAttempts?: any[];
@@ -36,7 +37,7 @@ export interface PersistentData {
 }
 // A new namespace deliberately leaves the former project's collections untouched.
 const PREFIX = 'hr_v2_';
-const TABLES = ['celebrationPreferences', 'celebrationReactions', 'users', 'leaveAttachments', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'holidayShifts', 'auditLogs', 'announcements', 'announcementImages', 'announcementReceipts', 'notifications', 'employeeDocuments', 'sessions', 'loginAttempts', 'onboardingTemplates', 'onboardingPlans', 'onboardingFiles', 'onboardingMessages'] as const;
+const TABLES = ['celebrationPreferences', 'celebrationReactions', 'users', 'leaveAttachments', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'holidayShifts', 'auditLogs', 'announcements', 'announcementImages', 'announcementReceipts', 'notifications', 'employeeDocuments', 'hrPolicies', 'sessions', 'loginAttempts', 'onboardingTemplates', 'onboardingPlans', 'onboardingFiles', 'onboardingMessages'] as const;
 const DOCUMENT_FIELDS = ['id', 'employee_id', 'name', 'category', 'file_size', 'uploaded_at', 'uploaded_by_name', 'file_available', 'mime_type'];
 const clean = (value: any) => JSON.parse(JSON.stringify(value));
 const rows = (data: PersistentData, table: typeof TABLES[number]): Map<string, any> => new Map(
