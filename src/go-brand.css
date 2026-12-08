@@ -1000,3 +1000,27 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
   .go-policy-actions { grid-area: actions; flex-wrap: wrap; }
   .go-policy-name a { white-space: normal; }
 }
+
+/* ---------- Holiday team window header ---------- */
+.go-hd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 18px 24px; background: var(--go-deep); color: #fff; }
+.go-hd-heading { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 320px; }
+.go-hd-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: #3A5D8340; border: 1px solid #3A5D8380; color: #fff; }
+.go-polished .go-hd-head .go-hd-title, .go-hd-head .go-hd-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--go-display); font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -.005em; color: #fff; }
+.go-hd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 5px 0 0; font-size: 13px; color: var(--go-mist); }
+.go-hd-date { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: #3A5D8359; border: 1px solid #3A5D83; color: #fff; font-weight: 700; white-space: nowrap; }
+.go-hd-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.go-hd-action { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #FFFFFF2E; background: #FFFFFF14; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; transition: background .2s, border-color .2s; }
+.go-hd-action:hover { background: #FFFFFF26; border-color: #FFFFFF59; }
+.go-hd-action.is-danger { color: #FECDD3; border-color: #FDA4AF59; background: #88133729; }
+.go-hd-action.is-danger:hover { background: #BE123C; border-color: #BE123C; color: #fff; }
+.go-polished .go-button.go-hd-schedule, .go-button.go-hd-schedule { white-space: nowrap; }
+.go-hd-close { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--go-mist); transition: background .2s, color .2s, transform .35s var(--go-spring); }
+.go-hd-close:hover { background: #FFFFFF1F; color: #fff; transform: rotate(90deg); }
+#holiday-detail-modal-card thead th { white-space: nowrap; }
+@media (max-width: 640px) {
+  .go-hd-head { padding: 16px; }
+  .go-polished .go-hd-head .go-hd-title, .go-hd-head .go-hd-title { font-size: 20px; white-space: normal; }
+  .go-hd-actions { width: 100%; justify-content: flex-start; }
+  .go-hd-action span { display: none; }
+  .go-hd-close { margin-left: auto; }
+}

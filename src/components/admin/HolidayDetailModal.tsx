@@ -342,65 +342,57 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
         id="holiday-detail-modal-card"
         className="go-surface bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
       >
-        {/* Header */}
-        <div className="px-6 py-4.5 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3.5">
-            <div className="w-10 h-10 rounded-lg bg-[#3A5D83]/30 border border-[#3A5D83]/40 flex items-center justify-center text-white">
-              <CalendarIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2.5">
-                <h2 className="text-lg font-bold text-white tracking-tight">
-                  {holiday.name}
-                </h2>
-                <span className="px-2.5 py-0.5 rounded text-xs font-semibold bg-[#3A5D83]/30 text-white border border-[#3A5D83]/50">
-                  {new Date(holiday.date + 'T00:00:00').toLocaleDateString(
-                    'en-US',
-                    {
-                      weekday: 'long',
-                      month: 'long',
-                      day: 'numeric',
-                      year: 'numeric',
-                    }
-                  )}
+        {/* Header: name and date on the left, actions on the right; wraps cleanly on narrow screens */}
+        <div className="go-hd-head shrink-0">
+          <div className="go-hd-heading">
+            <span className="go-hd-icon" aria-hidden="true"><CalendarIcon className="w-5 h-5" /></span>
+            <div className="min-w-0">
+              <h2 className="go-hd-title">{holiday.name}</h2>
+              <p className="go-hd-meta">
+                <span className="go-hd-date">
+                  {new Date(holiday.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                 </span>
-              </div>
-              <p className="text-xs text-slate-300 mt-0.5">
-                {holiday.description ||
-                  'Holiday team and shifts'}
+                <span>{holiday.description || 'Holiday team and shifts'}</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="go-hd-actions">
             <button
+              type="button"
               onClick={() => setIsDeletingHolidayModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/40 hover:bg-rose-800/60 text-rose-200 hover:text-white border border-rose-800/60 transition-colors cursor-pointer"
+              className="go-hd-action is-danger"
               title="Delete this holiday"
+              aria-label="Delete holiday"
             >
-              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-              <span className="hidden sm:inline">Delete Holiday</span>
+              <Trash2 className="w-4 h-4" />
+              <span>Delete holiday</span>
             </button>
             <button
+              type="button"
               id="btn-export-holiday-csv"
               onClick={handleExportCSV}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 transition-colors"
+              className="go-hd-action"
+              title="Export report (CSV)"
+              aria-label="Export report"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Export Report</span>
+              <Download className="w-4 h-4" />
+              <span>Export report</span>
             </button>
             <button
+              type="button"
               id="btn-assign-holiday-shift-top"
               onClick={() => setIsAssignShiftOpen(true)}
-              className="go-button go-button-primary go-button-sm"
+              className="go-button go-button-primary go-button-sm go-hd-schedule"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Schedule Shift</span>
+              <Plus className="w-4 h-4" />
+              <span>Schedule shift</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close holiday details"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="go-hd-close"
             >
               <X className="w-5 h-5" />
             </button>
@@ -715,13 +707,12 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                         <tr>
-                          <th className="py-3 px-4">Employee</th>
-                          <th className="py-3 px-4">Department</th>
-                          <th className="py-3 px-4">Role / PC</th>
-                          <th className="py-3 px-4">Working Hours</th>
-                          <th className="py-3 px-4">Approval Status</th>
-                          <th className="py-3 px-4">Approved By</th>
-                          <th className="py-3 px-4 text-right">Actions</th>
+                          <th className="py-3 px-3">Employee</th>
+                          <th className="py-3 px-3">Department</th>
+                          <th className="py-3 px-3">Role / PC</th>
+                          <th className="py-3 px-3">Working Hours</th>
+                          <th className="py-3 px-3">Status</th>
+                          <th className="py-3 px-3 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium">
@@ -730,7 +721,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                             key={shift.id}
                             className="hover:bg-slate-50/80 transition-colors"
                           >
-                            <td className="py-3 px-4">
+                            <td className="py-3 px-3">
                               <div className="flex items-center space-x-3">
                                 {shift.employee_avatar && shift.employee_avatar.trim() ? (
                                   <img
@@ -743,24 +734,24 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                                     {shift.employee_name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2) || 'EM'}
                                   </div>
                                 )}
-                                <div>
+                                <div className="min-w-0">
                                   <div className="font-bold text-slate-900">
                                     {shift.employee_name}
                                   </div>
-                                  <div className="text-[12px] text-slate-500">
+                                  <div className="text-[12px] text-slate-500 max-w-[200px] truncate" title={shift.employee_email}>
                                     {shift.employee_email}
                                   </div>
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-4 font-semibold text-slate-800">
+                            <td className="py-3 px-3 font-semibold text-slate-800">
                               {shift.employee_department}
                             </td>
-                            <td className="py-3 px-4">
+                            <td className="py-3 px-3">
                               {shift.is_pc ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[12px] font-bold bg-[#3A5D83]/10 text-[#3A5D83] border border-[#3A5D83]/20">
+                                <span title="Program Coordinator" className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[12px] font-bold bg-[#3A5D83]/10 text-[#3A5D83] border border-[#3A5D83]/20">
                                   <ShieldCheck className="w-3 h-3 mr-1 text-[#3A5D83]" />
-                                  PC (Coordinator)
+                                  PC
                                 </span>
                               ) : (
                                 <span className="text-slate-600 font-medium">
@@ -768,22 +759,20 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4 font-bold text-slate-900">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <td className="py-3 px-3 font-bold text-slate-900">
+                              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
                                 <Clock className="w-3 h-3 mr-1 text-emerald-600" />
                                 {shift.working_hours}
                               </span>
                             </td>
-                            <td className="py-3 px-4">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
+                            <td className="py-3 px-3">
+                              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
                                 <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600" />
                                 Approved
                               </span>
+                              <div className="text-[12px] text-slate-500 mt-1 whitespace-nowrap">by {shift.approved_by_name || 'HR'}</div>
                             </td>
-                            <td className="py-3 px-4 text-slate-600">
-                              {shift.approved_by_name || 'HR Manager'}
-                            </td>
-                            <td className="py-3 px-4 text-right">
+                            <td className="py-3 px-3 text-right">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -895,7 +884,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                               )}
                             </td>
                             <td className="py-3 px-4">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
+                              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
                                 <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600" />
                                 Approved
                               </span>
@@ -1271,7 +1260,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                                     ⚠️ Conflict
                                   </span>
                                 ) : isWorking ? (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
+                                  <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-100 text-emerald-800">
                                     🟢 Working
                                   </span>
                                 ) : isOnLeave ? (
