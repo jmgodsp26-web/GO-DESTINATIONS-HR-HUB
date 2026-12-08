@@ -139,6 +139,18 @@ export const HolidaysView: React.FC = () => {
     } finally { if (generation === loadGeneration.current) setIsLoading(false); }
   }, [isAdmin]);
 
+  // Team details are preloaded for today's and upcoming holidays; any other holiday loads on demand.
+  const openTeam = async (holidayId: string, preloaded?: HolidayStaffingCoverage) => {
+    if (preloaded) return setSelectedCoverage(preloaded);
+    try {
+      const loaded = await api.getHolidayCoverageById(holidayId);
+      setCoverageList(list => [...list.filter(c => c.holiday.id !== holidayId), loaded]);
+      setSelectedCoverage(loaded);
+    } catch (err: any) {
+      showToast({ type: 'error', title: 'Could not open the team', message: err?.message || 'Please try again.' });
+    }
+  };
+
   const applySavedHoliday = (saved: Holiday) => {
     setHolidays(current => [...current.filter(h => h.id !== saved.id), saved].sort((a, b) => a.date.localeCompare(b.date)));
   };
@@ -212,9 +224,9 @@ export const HolidaysView: React.FC = () => {
         if (selectedStatus === 'inactive' && isActive) return false;
       }
 
-      // 7. Upcoming only filter (strict: holiday.date > todayStr)
+      // 7. Upcoming only filter (today's holiday still counts)
       if (upcomingOnly) {
-        if (h.date <= todayStr) return false;
+        if (h.date < todayStr) return false;
       }
 
       return true;
@@ -234,7 +246,7 @@ export const HolidaysView: React.FC = () => {
   // Metrics Summary
   const stats = useMemo(() => {
     const total = holidays.length;
-    const upcoming = holidays.filter((h) => h.date > todayStr && h.is_active !== false).length;
+    const upcoming = holidays.filter((h) => h.date >= todayStr && h.is_active !== false).length;
     const active = holidays.filter((h) => h.is_active !== false).length;
     const inactive = total - active;
     const companyWide = holidays.filter((h) => h.scope === 'Company-wide').length;
@@ -818,10 +830,10 @@ export const HolidaysView: React.FC = () => {
                       </button>
                     )}
 
-                    {isAdmin && coverage && (
+                    {isAdmin && (
                       <button
                         type="button"
-                        onClick={() => setSelectedCoverage(coverage)}
+                        onClick={() => void openTeam(holiday.id, coverage)}
                         className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />

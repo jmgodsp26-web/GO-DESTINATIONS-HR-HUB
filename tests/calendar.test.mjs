@@ -21,3 +21,18 @@ test('calendar navigation handles year boundaries and leap-month lengths', () =>
   assert.equal(monthDates('2024-02').at(-1), '2024-02-29');
   assert.equal(monthDates('2026-02').length, 28);
 });
+
+test("today's holiday is still upcoming, so HR can see its team and schedule shifts on the day", async () => {
+  const { HRDatabase } = await import('../server/db.ts');
+  process.env.INITIAL_ADMIN_EMAIL = 'today-holiday@example.test';
+  process.env.INITIAL_ADMIN_PASSWORD = 'Synthetic-Today-Holiday-812!';
+  const db = HRDatabase.bootstrap();
+  const admin = db.getAllEmployees()[0];
+  const today = db.getTodayDateString();
+  const day = (offset) => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
+  for (const [name, date] of [['Yesterday Holiday', day(-1)], ['Today Holiday', today], ['Tomorrow Holiday', day(1)]]) db.addHoliday({ name, date, country: 'Philippines', scope: 'Country-specific', holiday_type: 'Public Holiday' }, admin);
+  const upcoming = db.getHolidays({ upcoming_only: true, is_active: true }).map(h => h.name);
+  assert.ok(upcoming.includes('Today Holiday'));
+  assert.ok(upcoming.includes('Tomorrow Holiday'));
+  assert.ok(!upcoming.includes('Yesterday Holiday'));
+});
