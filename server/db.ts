@@ -1,6 +1,7 @@
 import { easternDate } from '../src/utils/easternTime.js';
 import { celebrationsFor, REACTIONS, type CelebrationPreference, type CelebrationReaction } from './celebrations.js';
 import { importErrors, importPreview, type ImportEmployee } from '../src/utils/employeeImport.js';
+import { MAX_IMPORT_ROWS, PERSONAL_FIELDS, PERSONAL_FIELD_LABELS, type PersonalField } from '../src/utils/personalDetailsImport.js';
 import { AnnouncementError, announcementAudience, announcementVisible, validateAnnouncement, decodeAnnouncementImage, type AnnouncementImage } from './announcements.js';
 import { OnboardingService, type OnboardingState } from './onboarding.js';
 import type { Announcement, AnnouncementView, AnnouncementReceipt, AnnouncementReport } from '../src/types.js';
@@ -46,7 +47,7 @@ const FAILED_SIGNIN_AUDIT_PER_NETWORK = 25;
 const MAX_LEAVE_REASON_LENGTH = 5000;
 // Profile fields an administrator may edit. Unknown keys are ignored so older
 // clients keep working, but they are never stored on the employee record.
-const EDITABLE_PROFILE_FIELDS = ['personal_email', 'personal_phone', 'home_address', 'emergency_contact_name', 'emergency_contact_phone', 'full_name', 'email', 'phone', 'department', 'job_title', 'country', 'holiday_calendar',
+const EDITABLE_PROFILE_FIELDS = ['personal_email', 'personal_phone', 'home_address', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship', 'full_name', 'email', 'phone', 'department', 'job_title', 'country', 'holiday_calendar',
   'holiday_region', 'region', 'timezone', 'date_joined', 'hire_date', 'date_of_birth', 'birthday', 'avatar_url', 'role', 'status', 'is_pc'];
 const isIsoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
@@ -392,6 +393,46 @@ export class HRDatabase {
     const noticeId='celebration:'+celebration.employee_id+':'+celebration.date;
     if(emoji && actor.id!==celebration.employee_id && !this.notifications.some(n=>n.id===noticeId))this.notifications.unshift({id:noticeId,user_id:celebration.employee_id,title:'Your team is celebrating you!',message:'Your teammates sent celebration reactions. Open My Workspace to see them.',type:'system',read:false,created_at:new Date().toISOString(),link_tab:'dashboard'});
     return this.getCelebrations(actor);
+  }
+
+  /**
+   * Saves personal details for many employees at once (HR's "Import personal details").
+   * Every row is checked before anything is saved, so a bad row changes nobody.
+   * The Activity Log names the fields that changed, never their values.
+   */
+  public importPersonalDetails(updates: unknown, actor: UserProfile): { updated: number } {
+    if (actor.role !== 'admin') throw new Error('Administrator access required.');
+    if (!Array.isArray(updates) || updates.length < 1 || updates.length > MAX_IMPORT_ROWS) throw new Error(`Send between 1 and ${MAX_IMPORT_ROWS} employees.`);
+    const seen = new Set<string>();
+    const planned = updates.map((update: any, index) => {
+      const where = `Row ${index + 1}`;
+      if (!update || typeof update !== 'object' || typeof update.employee_id !== 'string') throw new Error(`${where}: choose an employee.`);
+      const user = this.users.find(u => u.id === update.employee_id);
+      if (!user) throw new Error(`${where}: this employee no longer exists. Reload the file and try again.`);
+      if (seen.has(user.id)) throw new Error(`${user.profile.full_name} appears twice. Keep one row for each employee.`);
+      seen.add(user.id);
+      const fields = update.fields && typeof update.fields === 'object' ? update.fields : {};
+      const keys = Object.keys(fields);
+      if (!keys.length) throw new Error(`${where}: nothing to save for ${user.profile.full_name}.`);
+      for (const key of keys) {
+        if (!(PERSONAL_FIELDS as readonly string[]).includes(key)) throw new Error(`${where}: "${key}" cannot be imported.`);
+        if (typeof fields[key] !== 'string') throw new Error(`${where}: ${key} must be text.`);
+      }
+      const clean = Object.fromEntries(keys.map(k => [k, fields[k].trim()]));
+      if (clean.date_of_birth && (!isIsoDate(clean.date_of_birth) || clean.date_of_birth > easternDate())) throw new Error(`${user.profile.full_name}: the date of birth is not valid.`);
+      try { validateProfileStorage({ ...user.profile, ...clean }); }
+      catch (error) { throw new Error(`${user.profile.full_name}: ${(error as Error).message}`); }
+      return { user, clean, keys };
+    });
+    const now = new Date().toISOString();
+    for (const { user, clean, keys } of planned) {
+      const dates = clean.date_of_birth !== undefined ? { birthday: clean.date_of_birth } : {};
+      user.profile = { ...user.profile, ...clean, ...dates, updated_at: now };
+      this.logAudit({ action: 'Employee personal details imported', user_id: actor.id, user_name: actor.full_name, user_role: actor.role,
+        target_type: 'employee', target_id: user.id,
+        details: `Imported ${keys.map(k => PERSONAL_FIELD_LABELS[k as PersonalField].toLowerCase()).join(', ')} for ${user.profile.full_name} from a file.` });
+    }
+    return { updated: planned.length };
   }
 
   public importEmployees(rows: ImportEmployee[], password: string, actor: UserProfile) {

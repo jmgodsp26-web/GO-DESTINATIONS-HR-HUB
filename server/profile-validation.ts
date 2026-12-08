@@ -9,7 +9,7 @@ export function validateProfileStorage(profile: Record<string, unknown>): void {
   if (typeof photo === 'string' && Buffer.byteLength(photo, 'utf8') > MAX_PROFILE_PHOTO_BYTES) {
     throw new Error('The profile photo is too large to save. Please upload the photo again so it can be resized, or remove it.');
   }
-  for (const field of ['personal_email', 'personal_phone', 'emergency_contact_name', 'emergency_contact_phone']) {
+  for (const field of ['personal_email', 'personal_phone', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship']) {
     const value = profile[field];
     if (value === undefined || value === '') continue;
     if (typeof value !== 'string' || value.length > 254) throw new Error('Invalid contact details.');

@@ -64,6 +64,7 @@ export interface UserProfile {
   home_address?: string;
   emergency_contact_name?: string;
   emergency_contact_phone?: string;
+  emergency_contact_relationship?: string;
   department: string;
   job_title: string;
   country: string;

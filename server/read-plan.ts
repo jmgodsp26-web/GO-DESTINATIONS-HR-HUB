@@ -62,6 +62,7 @@ export function writeTablesFor(method: string, pathname: string) {
   if (method === 'POST' && route === '/celebrations/reaction') return ['users','sessions','celebrationPreferences','celebrationReactions','notifications'] as const;
   if (method === 'PATCH' && /^\/employees\/[a-z0-9_-]+\/work-schedule$/.test(route)) return ['users', 'sessions', 'leaveRequests', 'holidays', 'auditLogs', 'notifications'] as const;
   if (method === 'POST' && route === '/employees/import') return ['users', 'sessions', 'leaveBalances', 'auditLogs'] as const;
+  if (method === 'POST' && route === '/employees/personal-details/import') return ['users', 'sessions', 'auditLogs'] as const;
   if (method === 'POST' && route === '/holidays') return ['users', 'sessions', 'holidays', 'auditLogs'] as const;
   if (method === 'PATCH' && /^\/holidays\/[^/]+(?:\/toggle-active)?$/.test(route)) return ['users', 'sessions', 'holidays', 'holidayShifts', 'auditLogs'] as const;
   if ((method === 'POST' && /^\/admin\/employees\/[^/]+\/documents$/.test(route)) ||

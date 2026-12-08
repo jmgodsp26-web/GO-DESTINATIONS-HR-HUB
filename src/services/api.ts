@@ -97,6 +97,9 @@ function uploadPdf<T>(endpoint: string, method: 'POST' | 'PUT', file: File, head
 }
 
 export const api = {
+  importPersonalDetails(updates: { employee_id: string; fields: Record<string, string> }[]): Promise<{ updated: number }> {
+    return request('/api/employees/personal-details/import', { method: 'POST', body: JSON.stringify({ updates }) });
+  },
   getPolicies(): Promise<HrPolicy[]> { return request('/api/policies'); },
   uploadPolicy(file: File, title: string, notify: boolean, onProgress?: (share: number) => void): Promise<HrPolicy> {
     return uploadPdf('/api/policies', 'POST', file, { 'X-Policy-Title': encodeURIComponent(title), 'X-File-Name': encodeURIComponent(file.name), 'X-Notify': notify ? '1' : '0' }, onProgress);

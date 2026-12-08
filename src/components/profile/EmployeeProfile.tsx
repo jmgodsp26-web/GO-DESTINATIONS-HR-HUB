@@ -90,6 +90,7 @@ export const EmployeeProfile: React.FC = () => {
             <ProfileField label="Home address" value={user.home_address ?? ''} />
             <ProfileField label="Emergency contact name" value={user.emergency_contact_name ?? ''} />
             <ProfileField label="Emergency contact number" value={user.emergency_contact_phone ?? ''} />
+            <ProfileField label="Relationship" value={user.emergency_contact_relationship ?? ''} />
             <ProfileField label="Account access" value={user.role === 'admin' ? 'Administrator' : 'Employee'} />
           </dl>
         </section>
