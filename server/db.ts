@@ -1381,8 +1381,8 @@ export class HRDatabase {
 
     if (filters?.upcoming_only) {
       const todayStr = filters.reference_date || this.getTodayDateString();
-      // Strict: holiday.date > today
-      list = list.filter((h) => h.date > todayStr);
+      // Today counts: HR still needs to schedule and approve shifts on the holiday itself.
+      list = list.filter((h) => h.date >= todayStr);
     }
 
     return list.sort((a, b) => a.date.localeCompare(b.date));
