@@ -82,28 +82,6 @@ export function nextTimeOff(requests: LeaveRequest[], today: string): { request:
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/**
- * The few requests worth showing on the home page, most useful first: the leave being taken now or
- * coming up next, then everything still waiting on HR (soonest first), then the latest decisions.
- */
-export function homeRequests(requests: LeaveRequest[], today: string, limit = 5): { request: LeaveRequest; role: 'current' | 'next' | 'waiting' | 'recent' }[] {
-  const next = nextTimeOff(requests, today);
-  const waiting = requests.filter(r => r.status === 'Pending').sort((a, b) => a.start_date.localeCompare(b.start_date));
-  const recent = requests.filter(r => r.status !== 'Pending' && r.id !== next?.request.id).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
-  return [
-    ...(next ? [{ request: next.request, role: next.current ? 'current' as const : 'next' as const }] : []),
-    ...waiting.map(request => ({ request, role: 'waiting' as const })),
-    ...recent.map(request => ({ request, role: 'recent' as const })),
-  ].slice(0, Math.max(0, limit));
-}
-
-/** "Today", "Tomorrow" or "In 15 days" for a coming date; empty for past or unreadable dates. */
-export function inDaysLabel(today: string, date: string): string {
-  const days = daysBetween(today, date);
-  if (days === null || days < 0) return '';
-  return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
-}
-
 /** One friendly sentence for the dashboard hero, built only from loaded data. */
 export function heroTip({ vacation, next }: { vacation?: LeaveBalance; next: ReturnType<typeof nextTimeOff> }): string {
   const remaining = vacation ? Math.max(0, vacation.allocated_days - vacation.used_days) : null;

@@ -141,16 +141,12 @@ const LEAVE_ICONS: Record<string, LucideIcon> = {
   'Unpaid Leave': CalendarOff, 'Holiday Shift Credit': Sun,
 };
 
-export function leaveIcon(leaveType: string): LucideIcon {
-  return LEAVE_ICONS[leaveType] || (leaveType.includes('Leave') ? Briefcase : CalendarCheck);
-}
-
-/** Every leave balance as a ring card. */
+/** Every leave balance as a ring card, the same cards the dashboard uses. */
 export function LeaveBalanceGrid({ balances, onOpen }: { balances: LeaveBalance[]; onOpen?: (balance: LeaveBalance) => void }) {
   return (
     <div className="go-balance-grid">
       {balances.map(balance => (
-        <BalanceCard key={balance.id} label={balance.leave_type} icon={leaveIcon(balance.leave_type)}
+        <BalanceCard key={balance.id} label={balance.leave_type} icon={LEAVE_ICONS[balance.leave_type] || (balance.leave_type.includes('Leave') ? Briefcase : CalendarCheck)}
           {...balanceCardFigures(balance)} onClick={onOpen ? () => onOpen(balance) : undefined} />
       ))}
     </div>
@@ -187,8 +183,8 @@ export function DateTile({ date }: { date: string }) {
 }
 
 const STATUS_CLASS: Record<string, string> = { Pending: 'is-pending', Approved: 'is-approved', Rejected: 'is-rejected', Cancelled: 'is-cancelled' };
-export function StatusPill({ status, label }: { status: string; label?: string }) {
-  return <span className={`go-pill ${STATUS_CLASS[status] || 'is-cancelled'}`}>{label || status}</span>;
+export function StatusPill({ status }: { status: string }) {
+  return <span className={`go-pill ${STATUS_CLASS[status] || 'is-cancelled'}`}>{status}</span>;
 }
 
 /**
