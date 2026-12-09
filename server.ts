@@ -539,6 +539,11 @@ apiRouter.post('/api/employees/personal-details/import', adminOnlyMiddleware, (r
   catch (error: any) { res.status(400).json({ error: error.message || 'The personal details could not be imported.' }); }
 });
 
+apiRouter.post('/api/employees/photos/import', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  try { res.json(db.importEmployeePhotos(req.body?.updates, req.user!)); }
+  catch (error: any) { res.status(400).json({ error: error.message || 'The photos could not be imported.' }); }
+});
+
 apiRouter.post('/api/employees/import', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     res.json({ results: db.importEmployees(req.body.employees, req.body.password, req.user!) });

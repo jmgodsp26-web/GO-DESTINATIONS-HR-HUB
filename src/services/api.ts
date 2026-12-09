@@ -97,6 +97,9 @@ function uploadPdf<T>(endpoint: string, method: 'POST' | 'PUT', file: File, head
 }
 
 export const api = {
+  importEmployeePhotos(updates: { employee_id: string; avatar_url: string }[]): Promise<{ updated: number }> {
+    return request('/api/employees/photos/import', { method: 'POST', body: JSON.stringify({ updates }) });
+  },
   importPersonalDetails(updates: { employee_id: string; fields: Record<string, string> }[]): Promise<{ updated: number }> {
     return request('/api/employees/personal-details/import', { method: 'POST', body: JSON.stringify({ updates }) });
   },

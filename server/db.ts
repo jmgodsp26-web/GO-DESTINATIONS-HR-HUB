@@ -2,6 +2,8 @@ import { easternDate } from '../src/utils/easternTime.js';
 import { celebrationsFor, REACTIONS, type CelebrationPreference, type CelebrationReaction } from './celebrations.js';
 import { importErrors, importPreview, type ImportEmployee } from '../src/utils/employeeImport.js';
 import { MAX_IMPORT_ROWS, PERSONAL_FIELDS, PERSONAL_FIELD_LABELS, type PersonalField } from '../src/utils/personalDetailsImport.js';
+import { IMPORTED_PHOTO_PATTERN, PHOTO_BATCH } from '../src/utils/photoImport.js';
+import { MAX_PROFILE_PHOTO_BYTES } from '../src/utils/profilePhoto.js';
 import { AnnouncementError, announcementAudience, announcementVisible, validateAnnouncement, decodeAnnouncementImage, type AnnouncementImage } from './announcements.js';
 import { OnboardingService, type OnboardingState } from './onboarding.js';
 import type { Announcement, AnnouncementView, AnnouncementReceipt, AnnouncementReport } from '../src/types.js';
@@ -431,6 +433,43 @@ export class HRDatabase {
       this.logAudit({ action: 'Employee personal details imported', user_id: actor.id, user_name: actor.full_name, user_role: actor.role,
         target_type: 'employee', target_id: user.id,
         details: `Imported ${keys.map(k => PERSONAL_FIELD_LABELS[k as PersonalField].toLowerCase()).join(', ')} for ${user.profile.full_name} from a file.` });
+    }
+    return { updated: planned.length };
+  }
+
+  /**
+   * Save profile photos chosen on the Import Photos screen. Every photo is checked before any is saved.
+   * Only small JPEG images are accepted, which is what the screen produces after resizing.
+   */
+  public importEmployeePhotos(updates: unknown, actor: UserProfile): { updated: number } {
+    if (actor.role !== 'admin') throw new Error('Administrator access required.');
+    if (!Array.isArray(updates) || updates.length < 1 || updates.length > PHOTO_BATCH) throw new Error(`Send between 1 and ${PHOTO_BATCH} photos at a time.`);
+    const seen = new Set<string>();
+    const planned = updates.map((update: any, index) => {
+      const where = `Photo ${index + 1}`;
+      if (!update || typeof update !== 'object' || typeof update.employee_id !== 'string') throw new Error(`${where}: choose an employee.`);
+      const user = this.users.find(u => u.id === update.employee_id);
+      if (!user) throw new Error(`${where}: this employee no longer exists. Choose the photos again.`);
+      const name = user.profile.full_name;
+      if (seen.has(user.id)) throw new Error(`${name} has two photos. Keep one photo for each employee.`);
+      seen.add(user.id);
+      const photo = update.avatar_url;
+      const match = typeof photo === 'string' && photo.length <= MAX_PROFILE_PHOTO_BYTES ? IMPORTED_PHOTO_PATTERN.exec(photo) : null;
+      const bytes = match ? Buffer.from(match[1], 'base64') : null;
+      if (!bytes || bytes.length < 100 || bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF || bytes.toString('base64') !== match![1]) {
+        throw new Error(`${name}: the photo is not a valid image. Choose it again.`);
+      }
+      try { validateProfileStorage({ ...user.profile, avatar_url: photo }); }
+      catch (error) { throw new Error(`${name}: ${(error as Error).message}`); }
+      return { user, photo: photo as string };
+    });
+    const now = new Date().toISOString();
+    for (const { user, photo } of planned) {
+      const replaced = Boolean(user.profile.avatar_url?.trim());
+      user.profile = { ...user.profile, avatar_url: photo, updated_at: now };
+      this.logAudit({ action: 'Employee photo imported', user_id: actor.id, user_name: actor.full_name, user_role: actor.role,
+        target_type: 'employee', target_id: user.id,
+        details: `${replaced ? 'Replaced the profile photo' : 'Added a profile photo'} for ${user.profile.full_name} from a file.` });
     }
     return { updated: planned.length };
   }

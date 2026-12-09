@@ -188,10 +188,10 @@ export function matchScore(rowName: string, employee: DirectoryEntry): number {
 export type MatchState = 'matched' | 'check' | 'none';
 export interface Suggestion { employeeId: string | null; state: MatchState; score: number; }
 /** Best employee for every row. A strong, clear match is ready; a weaker or shared one asks HR to confirm. */
-export function suggestMatches(rows: { name: string }[], directory: DirectoryEntry[]): Suggestion[] {
+export function suggestMatches(rows: { name: string }[], directory: DirectoryEntry[], score: (name: string, employee: DirectoryEntry) => number = matchScore): Suggestion[] {
   const people = directory.filter(e => e.status !== 'disabled');
   const picks = rows.map(row => {
-    const scored = people.map(e => ({ e, s: matchScore(row.name, e) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+    const scored = people.map(e => ({ e, s: score(row.name, e) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
     const [best, next] = scored;
     if (!best || best.s < 60) return { employeeId: null, state: 'none' as MatchState, score: 0 };
     const clear = best.s >= 85 && (!next || next.s < best.s);

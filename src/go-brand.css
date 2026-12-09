@@ -1083,3 +1083,25 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
   .go-pdi-body { padding: 16px; }
 }
 .go-native-dialog.go-pdi { width: min(1100px, calc(100vw - 24px)); max-width: none; padding: 0; }
+
+/* ---------- Import photos ---------- */
+.go-phi-drop { cursor: default; }
+.go-phi-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.go-phi-pick label { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.go-phi-pick label.is-disabled { opacity: .55; cursor: wait; }
+.go-phi-pick input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.go-phi-pick label:focus-within { outline: 3px solid var(--go-orange); outline-offset: 2px; }
+.go-phi-row { grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1.1fr) minmax(0, 1.6fr); align-items: center; }
+.go-pdi-row.is-kept { border-left-color: var(--go-mist); }
+.go-phi-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.go-phi-who > div { min-width: 0; }
+.go-phi-who strong, .go-phi-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-phi-thumb { width: 56px; height: 56px; flex: none; border-radius: 50%; object-fit: cover; background: var(--go-cream); box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--go-mist); }
+.go-phi-thumb.is-empty { display: grid; place-items: center; color: #9F1239; background: #FFF1F2; }
+.go-phi-thumb.is-current { width: 36px; height: 36px; opacity: .85; }
+.go-phi-result { display: flex; align-items: center; gap: 10px; }
+.go-phi-wide { grid-column: 2 / -1; }
+@media (max-width: 760px) {
+  .go-phi-row { grid-template-columns: 1fr; }
+  .go-phi-wide { grid-column: auto; }
+}

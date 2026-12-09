@@ -65,6 +65,11 @@ try{
    assert.equal((await call(`/api/employees/${employee.id}`,'PATCH',{home_address:'Changed by a colleague'},other.cookie)).status,403);
    assert.equal((await call('/api/employees/personal-details/import','POST',{updates:[{employee_id:employee.id,fields:{home_address:'Imported by a colleague'}}]},other.cookie)).status,403);
    const imported=await call('/api/employees/personal-details/import','POST',{updates:[{employee_id:employee.id,fields:{emergency_contact_relationship:'Synthetic Sibling'}}]},admin);assert.equal(imported.status,200);assert.equal(imported.data.updated,1);
+   const photo='data:image/jpeg;base64,'+Buffer.concat([Buffer.from([0xFF,0xD8,0xFF,0xE0]),Buffer.alloc(400,5)]).toString('base64');
+   assert.equal((await call('/api/employees/photos/import','POST',{updates:[{employee_id:employee.id,avatar_url:photo}]},other.cookie)).status,403);
+   assert.equal((await call('/api/employees/photos/import','POST',{updates:[{employee_id:employee.id,avatar_url:'data:text/html;base64,PGI+'}]},admin)).status,400);
+   const photos=await call('/api/employees/photos/import','POST',{updates:[{employee_id:employee.id,avatar_url:photo}]},admin);assert.equal(photos.status,200);assert.equal(photos.data.updated,1);
+   assert.equal((await call('/api/employees','GET',undefined,admin)).data.find(e=>e.id===employee.id).avatar_url,photo);
    assert.equal((await call(`/api/employees/${employee.id}`,'PATCH',{home_address:'Changed by myself'},employee.cookie)).status,403);
    assert.equal((await call(`/api/employees/${employee.id}`,'PATCH',{home_address:'x'.repeat(501)},admin)).status,400);
    assert.equal((await call('/api/employees','GET',undefined,admin)).data.find(e=>e.id===employee.id).home_address,privateDetails.home_address);

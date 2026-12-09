@@ -1,6 +1,7 @@
 import { easternDate } from '../../utils/easternTime';
 import { EmployeeImport } from './EmployeeImport';
 import { PersonalDetailsImport } from './PersonalDetailsImport';
+import { PhotoImport } from './PhotoImport';
 import { EmployeeDetails } from './EmployeeDetails';
 import { Dialog } from '../common/Dialog';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
@@ -67,6 +68,7 @@ export const EmployeeManagement: React.FC = () => {
 
   const [importOpen, setImportOpen] = useState(false);
   const [personalImportOpen, setPersonalImportOpen] = useState(false);
+  const [photoImportOpen, setPhotoImportOpen] = useState(false);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -403,6 +405,7 @@ export const EmployeeManagement: React.FC = () => {
           </button>
         <button type="button" disabled={isLoading || !!loadError} onClick={() => setImportOpen(true)} className="border border-slate-300 rounded-lg px-4 py-2.5 text-xs font-semibold">Import Employees</button>
         <button type="button" disabled={isLoading || !!loadError} onClick={() => setPersonalImportOpen(true)} className="border border-slate-300 rounded-lg px-4 py-2.5 text-xs font-semibold">Import Personal Details</button>
+        <button type="button" disabled={isLoading || !!loadError} onClick={() => setPhotoImportOpen(true)} className="border border-slate-300 rounded-lg px-4 py-2.5 text-xs font-semibold">Import Photos</button>
         <button
           type="button"
           id="add-employee-modal-btn"
@@ -798,6 +801,7 @@ export const EmployeeManagement: React.FC = () => {
       </>}
       {importOpen && <EmployeeImport existing={employees} onClose={() => setImportOpen(false)} onComplete={() => { void loadEmployees(); }} />}
       {personalImportOpen && <PersonalDetailsImport onClose={() => setPersonalImportOpen(false)} onComplete={() => { void loadEmployees(); }} />}
+      {photoImportOpen && <PhotoImport onClose={() => setPhotoImportOpen(false)} onComplete={() => { void loadEmployees(); }} />}
 
       {/* 1. Add Employee Modal */}
       {isAddModalOpen && (
