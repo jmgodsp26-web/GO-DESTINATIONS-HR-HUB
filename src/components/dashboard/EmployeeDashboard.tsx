@@ -1,15 +1,13 @@
-import { EASTERN_TIME_ZONE, easternDate } from '../../utils/easternTime';
+import { easternDate } from '../../utils/easternTime';
 import { TeamCelebrations } from './TeamCelebrations';
 import React, { useCallback, useEffect, useState } from 'react';
 import { OnboardingWidget } from '../onboarding/OnboardingWidget';
-import { CalendarDays, Plus, Briefcase, History, Plane, HeartPulse, CalendarCheck, ArrowRight, FolderOpen, ShieldCheck, Bell, RefreshCw, Coffee, Hourglass, TreePalm, Ticket, FileText, ChevronRight } from 'lucide-react';
+import { CalendarDays, Plus, Briefcase, History, Plane, ArrowRight, FolderOpen, RefreshCw, Ticket, FileText, ChevronRight, PieChart } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSections } from '../../hooks/useSections';
 import { DataRegion } from '../common/LoadFeedback';
-import { BalanceCard, DateTile, MoonMark, PageHeading, Reveal, SectionCard, StatusPill, SunMark } from '../common/WorkspaceUI';
-import { JourneySky } from './JourneySky';
-import { balanceCardFigures, balanceSummary, countdownLabel, formatLeaveSpan, formatLongDate, formatMediumDate, greetingFor, heroTip, isNightHour, leaveTypeList, nextTimeOff, ticketParts } from '../../utils/brandDisplay';
-import { prefersReducedMotion } from '../../utils/confetti';
+import { DateTile, MoonMark, Reveal, SectionCard, StatusPill, SunMark, leaveIcon } from '../common/WorkspaceUI';
+import { balanceCardFigures, countdownLabel, formatDayCount, formatLeaveSpan, formatShortDate, formatStamp, greetingFor, heroTip, homeRequests, inDaysLabel, isNightHour, leaveTypeList, nextTimeOff, ticketParts } from '../../utils/brandDisplay';
 import { AnnouncementNote } from '../announcements/AnnouncementsView';
 import { DocumentActions } from '../documents/DocumentActions';
 import { LeaveRequestModal } from '../leave/LeaveRequestModal';
@@ -20,14 +18,8 @@ import { downloadIcsFile } from '../../utils/calendar';
 import { api } from '../../services/api';
 import type { LeaveBalance, LeaveRequest, Holiday, EmployeeDocument, HolidayShiftRequest } from '../../types';
 
-
-/** The sky drifts slightly with the pointer. Mouse only, and never for reduced-motion users. */
-function heroParallax(event: React.PointerEvent<HTMLElement>) {
-  if (event.pointerType !== 'mouse' || prefersReducedMotion()) return;
-  const box = event.currentTarget.getBoundingClientRect();
-  event.currentTarget.style.setProperty('--hero-x', ((event.clientX - box.left) / box.width * 2 - 1).toFixed(3));
-  event.currentTarget.style.setProperty('--hero-y', ((event.clientY - box.top) / box.height * 2 - 1).toFixed(3));
-}
+/** How many rows each home card shows before "View all". */
+const HOME_ROWS = 5, HOME_HOLIDAYS = 3, HOME_DOCUMENTS = 3;
 
 export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void }> = ({ onNavigateTab }) => {
   const { user, unreadCount } = useAuth();
@@ -51,157 +43,119 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
 
   const today = easternDate(), name = user.full_name.split(' ')[0], hour = new Date().getHours();
   const calendar = employeeCalendar(user).country;
-  const pending = requests.filter(r => r.status === 'Pending');
   const pendingShifts = shifts.filter(s => s.status === 'Pending');
+  const waiting = requests.filter(r => r.status === 'Pending').length + pendingShifts.length;
   const trip = nextTimeOff(requests, today);
-  const paid = balances.filter(b => b.leave_type !== 'Unpaid Leave');
   const vacation = balances.find(b => b.leave_type === 'Vacation Leave');
-  const sick = balances.find(b => b.leave_type === 'Sick Leave');
-  const otherPaid = paid.filter(b => !['Vacation Leave', 'Sick Leave'].includes(b.leave_type));
-  const other = balanceSummary(otherPaid), combined = balanceSummary(paid);
+  // Unpaid leave has no allowance to show; the rest is split into what the employee can use and what is not set up.
+  const paid = balances.filter(b => b.leave_type !== 'Unpaid Leave');
+  const usable = paid.filter(b => b.allocated_days > 0);
+  const unassigned = paid.filter(b => b.allocated_days <= 0 && b.leave_type !== 'Holiday Shift Credit');
   const tip = sections.balances?.ready && sections.requests?.ready ? heroTip({ vacation, next: trip }) : 'Loading your time off…';
-  const leaveLink = (r: LeaveRequest) => onNavigateTab(`personal/leave?request=${encodeURIComponent(r.id)}`);
+  const busy = Object.values(sections).some(s => s.loading);
   const retryRequests = () => void run('requests', () => api.getLeaveRequests({ scope: 'mine' }), setRequests);
-  const single = balanceCardFigures;
-  const requestRow = (r: LeaveRequest, note?: string) => (
-    <li key={r.id}>
-      <button type="button" className="go-row" onClick={() => leaveLink(r)}>
-        <DateTile date={r.start_date} />
-        <span className="go-row-copy"><strong>{r.leave_type}</strong><small>{formatLeaveSpan(r)}</small>{note && <small>{note}</small>}</span>
-        <StatusPill status={r.status} />
-        <ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />
-      </button>
-    </li>
-  );
+  const openShift = (holidayId?: string) => { setShiftHoliday(holidayId); setShiftOpen(true); };
 
-  return <div className="go-dashboard go-employee-workspace go-personal-home go-home">
-    <div className="go-page-header">
-      <PageHeading icon={Coffee} eyebrow="My workspace" title={`${greetingFor(hour)}, ${name}!`} description="Your next steps, time off, and what’s happening around the office." badge={isNightHour(hour) ? <MoonMark /> : <SunMark />} />
-      <button className="go-button go-button-secondary" type="button" onClick={() => { api.invalidateReadCache(); load(); }} disabled={Object.values(sections).some(s => s.loading)}><RefreshCw size={16} />Refresh</button>
-    </div>
+  // One list for everything about the employee's requests: next time off, what HR still has, the latest decisions.
+  const leaveRows = homeRequests(requests, today, HOME_ROWS).map(({ request: r, role }) => ({
+    key: r.id, date: r.start_date, title: r.leave_type as string, detail: formatLeaveSpan(r), status: r.status as string, recent: role === 'recent',
+    note: role === 'current' ? 'You’re on this leave now' : role === 'next' ? `Next time off · ${countdownLabel(today, r.start_date)}` : r.admin_note ? `HR: ${r.admin_note}` : `Submitted ${formatStamp(r.submitted_at)}`,
+    open: () => onNavigateTab(`personal/leave?request=${encodeURIComponent(r.id)}`),
+  }));
+  const shiftRows = pendingShifts.map(s => {
+    const holiday = holidays.find(h => h.id === s.holiday_id);
+    return { key: s.id, date: holiday?.date || s.holiday_date, title: 'Holiday shift', detail: holiday?.name || s.holiday_name || 'Holiday shift request', status: 'Pending', recent: false,
+      note: s.created_at ? `Submitted ${formatStamp(s.created_at)}` : '', open: () => onNavigateTab('holidays') };
+  });
+  // Pending holiday shifts sit with the other requests waiting on HR, ahead of past decisions.
+  const myRequests = [...leaveRows.filter(row => !row.recent), ...shiftRows, ...leaveRows.filter(row => row.recent)].slice(0, HOME_ROWS);
+  const requestsReady = Boolean(sections.requests?.ready && sections.shifts?.ready);
 
-    <section className="go-personal-banner go-hero" aria-label="Your profile and quick actions" onPointerMove={heroParallax}>
-      <JourneySky today={today} trip={trip ? { start: trip.request.start_date, end: trip.request.end_date, current: trip.current } : null} />
-      <div className="go-hero-body">
-        <div className="go-personal-identity">
-          {user.avatar_url?.trim() ? <img src={user.avatar_url} alt="" className="go-personal-avatar" /> : <span className="go-personal-avatar" aria-hidden="true">{user.full_name.split(' ').map(n => n[0]).slice(0, 2).join('')}</span>}
-          <div><strong>{user.full_name}</strong><p>{[user.job_title, user.department].filter(Boolean).join(' · ')}</p></div>
-        </div>
-        <p className="go-hero-tip"><Plane size={16} aria-hidden="true" />{tip}</p>
-        <div className="go-personal-actions">
-          <button id="dashboard-request-leave-btn" type="button" disabled={!sections.balances?.ready || Boolean(sections.balances?.error)} onClick={() => setLeaveOpen(true)} className="go-button go-button-accent"><Plus size={16} />Request leave</button>
-          <button type="button" disabled={!sections.holidays?.ready || Boolean(sections.holidays?.error)} onClick={() => { setShiftHoliday(undefined); setShiftOpen(true); }} className="go-button go-button-inverse"><Briefcase size={16} />Holiday shift</button>
-          <button type="button" onClick={() => onNavigateTab('leave')} className="go-button go-button-inverse"><History size={16} />My requests</button>
-        </div>
+  return <div className="go-dashboard go-employee-workspace go-personal-home go-home go-home-clean">
+    <section className="go-hello" aria-label="Welcome and quick actions">
+      <div className="go-hello-copy">
+        <h1 className="go-hello-title">{greetingFor(hour)}, <span>{name}!</span>{isNightHour(hour) ? <MoonMark /> : <SunMark />}</h1>
+        <p className="go-hello-line"><Plane size={16} aria-hidden="true" />{tip}</p>
+      </div>
+      <div className="go-hello-actions">
+        <button id="dashboard-request-leave-btn" type="button" disabled={!sections.balances?.ready || Boolean(sections.balances?.error)} onClick={() => setLeaveOpen(true)} className="go-button go-button-accent"><Plus size={16} />Request leave</button>
+        <button type="button" disabled={!sections.holidays?.ready || Boolean(sections.holidays?.error)} onClick={() => openShift()} className="go-button go-button-inverse"><Briefcase size={16} />Holiday shift</button>
+        <button type="button" className="go-button go-button-inverse go-hello-refresh" aria-label="Refresh" title="Refresh" disabled={busy} onClick={() => { api.invalidateReadCache(); load(); }}><RefreshCw size={16} aria-hidden="true" /></button>
       </div>
     </section>
 
     <OnboardingWidget onNavigate={onNavigateTab} />
 
-    <div className="go-home-duo">
-      <TeamCelebrations />
-      <AnnouncementNote onViewAll={() => onNavigateTab('personal/announcements')} />
+    {/* Two independent columns, so a short card never leaves a hole beside a tall one. On narrow screens they merge into one list in reading order. */}
+    <div className="go-home-columns">
+      <div className="go-home-col">
+        <SectionCard className="go-home-balances" icon={PieChart} tone="blue" title="My leave balances" description="Paid days you can still use" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>See all <ArrowRight size={15} /></button>}>
+          <DataRegion state={sections.balances} label="leave balances" onRetry={() => void run('balances', api.getLeaveBalances, setBalances)}>
+            {usable.length > 0
+              ? <ul className="go-meter-list">{usable.map(b => {
+                const { remaining, fraction } = balanceCardFigures(b), Icon = leaveIcon(b.leave_type);
+                return <li key={b.id} className="go-meter">
+                  <span className="go-meter-label"><Icon size={17} aria-hidden="true" />{b.leave_type}</span>
+                  <span className="go-meter-figure"><b>{remaining}</b> of {formatDayCount(b.allocated_days)} left</span>
+                  <span className="go-meter-track" aria-hidden="true"><span style={{ width: `${Math.round(fraction * 100)}%` }} /></span>
+                </li>;
+              })}</ul>
+              : <p className="go-card-empty">No leave allowance is assigned to you yet. Ask HR to check your allowance.</p>}
+            {usable.length > 0 && unassigned.length > 0 && <p className="go-card-more">No allowance assigned for {leaveTypeList(unassigned)} leave.</p>}
+          </DataRegion>
+        </SectionCard>
+
+        <SectionCard className="go-home-holidays" icon={Ticket} title="Upcoming holidays" description={`${calendar} holiday calendar`} actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('holidays')}>All holidays <ArrowRight size={15} /></button>}>
+          <DataRegion state={sections.holidays} label="your holiday calendar" onRetry={() => load()}>
+            {holidays.length > 0
+              ? <ul className="go-row-list">{holidays.slice(0, HOME_HOLIDAYS).map(h => {
+                const shift = shifts.find(s => s.holiday_id === h.id && s.status !== 'Cancelled' && s.status !== 'Rejected');
+                return <li key={h.id} className="go-row is-static">
+                  <DateTile date={h.date} />
+                  <span className="go-row-copy"><strong>{h.name}</strong><small>{[`${ticketParts(h.date).weekday}, ${formatShortDate(h.date)}`, inDaysLabel(today, h.date)].filter(Boolean).join(' · ')}</small></span>
+                  <span className="go-row-end">
+                    {shift && <StatusPill status={shift.status} label={`Shift ${shift.status.toLowerCase()}`} />}
+                    <button type="button" className="go-button go-button-quiet" onClick={() => openShift(h.id)}>{shift ? 'Shift options' : 'Request shift'}</button>
+                    <button type="button" className="go-icon-button" aria-label={`Add ${h.name} to calendar`} title="Add to calendar" onClick={() => downloadIcsFile({ title: h.name, startDate: h.date, endDate: h.date, description: h.description || 'Company holiday' })}><CalendarDays size={17} aria-hidden="true" /></button>
+                  </span>
+                </li>;
+              })}</ul>
+              : <p className="go-card-empty">No upcoming holidays are listed. HR can update the company calendar.</p>}
+          </DataRegion>
+        </SectionCard>
+
+        <SectionCard className="go-home-documents" icon={FolderOpen} tone="blue" title="My documents" description="Latest files from HR" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('documents')}>View all <ArrowRight size={15} /></button>}>
+          <DataRegion state={sections.documents} label="documents" onRetry={() => void run('documents', api.getMyDocuments, setDocuments)}>
+            {documents.length > 0
+              ? <ul className="go-row-list">{documents.slice(0, HOME_DOCUMENTS).map(doc => <li key={doc.id} className="go-row is-static go-doc-row">
+                <span className="go-row-icon" aria-hidden="true"><FileText size={18} /></span>
+                <span className="go-row-copy"><strong title={doc.name}>{doc.name}</strong><small>{doc.category} · Uploaded {formatStamp(doc.uploaded_at)}</small></span>
+                <span className="go-row-end"><DocumentActions doc={doc} /></span>
+              </li>)}</ul>
+              : <p className="go-card-empty">HR has not uploaded any documents for you yet.</p>}
+          </DataRegion>
+        </SectionCard>
+      </div>
+      <div className="go-home-col">
+        <SectionCard className="go-home-requests" icon={History} title="My requests" description={requestsReady ? (waiting ? `${waiting} waiting on HR` : 'Nothing is waiting on HR') : 'Your time off and holiday shifts'} actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>View all <ArrowRight size={15} /></button>}>
+          <DataRegion state={sections.requests} label="your requests" onRetry={retryRequests}>
+            {myRequests.length > 0
+              ? <ul className="go-row-list">{myRequests.map(row => <li key={row.key}>
+                <button type="button" className="go-row" onClick={row.open}>
+                  <DateTile date={row.date} />
+                  <span className="go-row-copy"><strong>{row.title}</strong><small>{row.detail}</small>{row.note && <small>{row.note}</small>}</span>
+                  <StatusPill status={row.status} />
+                  <ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />
+                </button>
+              </li>)}</ul>
+              : <p className="go-card-empty">No requests yet. Use <strong>Request leave</strong> to plan your time off.</p>}
+          </DataRegion>
+        </SectionCard>
+        <AnnouncementNote onViewAll={() => onNavigateTab('personal/announcements')} />
+      </div>
     </div>
 
-    <section aria-label="Your leave balances" className="go-balance-zone">
-      <div className="go-section-head"><h2>Your leave balances</h2><button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>See all balances <ArrowRight size={15} /></button></div>
-      {!sections.balances?.ready && !sections.balances?.error && <div className="go-balance-grid" role="status" aria-label="Loading leave balances">{[0, 1, 2, 3].map(i => <div key={i} className="go-balance-card go-skeleton" />)}</div>}
-      {(sections.balances?.ready || sections.balances?.error) && <DataRegion state={sections.balances} label="leave balances" onRetry={() => void run('balances', api.getLeaveBalances, setBalances)}>
-        <div className="go-balance-grid">
-          <BalanceCard label="Vacation Leave" icon={Plane} {...single(vacation)} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Sick Leave" icon={HeartPulse} {...single(sick)} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Other paid leave" icon={Briefcase} remaining={other.remaining} unit="days left" fraction={other.fraction} caption={leaveTypeList(otherPaid) || 'No other paid leave'} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Combined balance" icon={CalendarCheck} remaining={combined.remaining} unit="paid days left" fraction={combined.fraction} caption="Across all paid leave" inverse />
-        </div>
-      </DataRegion>}
-    </section>
-
-    <Reveal className="go-home-pair">
-      <SectionCard icon={Hourglass} title="Waiting on HR" description="Submitted requests and their next step">
-        <DataRegion state={sections.requests} label="your requests" onRetry={retryRequests}>
-          {pending.length > 0 && <ul className="go-row-list">{pending.map(r => requestRow(r, 'Awaiting HR review'))}</ul>}
-        </DataRegion>
-        <DataRegion state={sections.shifts} label="holiday shift requests" onRetry={() => void run('shifts', () => api.getHolidayShifts({ employee_id: user.id }), setShifts)}>
-          {pendingShifts.length > 0 && <ul className="go-row-list">{pendingShifts.map(s => {
-            const holiday = holidays.find(h => h.id === s.holiday_id);
-            return <li key={s.id}><button type="button" className="go-row" onClick={() => onNavigateTab('holidays')}>
-              <DateTile date={holiday?.date || s.holiday_date} />
-              <span className="go-row-copy"><strong>Holiday shift request</strong><small>{holiday?.name || s.holiday_name || 'Holiday shift'}</small><small>Awaiting HR review</small></span>
-              <StatusPill status="Pending" /><ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />
-            </button></li>;
-          })}</ul>}
-          {sections.requests?.ready && !pending.length && !pendingShifts.length && <p className="go-card-empty">Nothing is waiting on HR. New requests will appear here.</p>}
-        </DataRegion>
-      </SectionCard>
-
-      <SectionCard icon={TreePalm} tone="blue" title="Your next time off" description="Approved leave and your holiday calendar">
-        <DataRegion state={sections.requests} label="approved leave" onRetry={retryRequests}>
-          {trip ? <ul className="go-row-list"><li><button type="button" className="go-row" onClick={() => leaveLink(trip.request)}>
-            <DateTile date={trip.request.start_date} />
-            <span className="go-row-copy"><strong>{trip.current ? 'Currently on approved leave' : 'Next approved leave'}</strong><small>{trip.request.leave_type} · {formatLeaveSpan(trip.request)}</small>{!trip.current && <small>{countdownLabel(today, trip.request.start_date)}</small>}</span>
-            <StatusPill status="Approved" /><ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />
-          </button></li></ul> : <p className="go-card-empty">No upcoming approved leave.</p>}
-        </DataRegion>
-        <DataRegion state={sections.holidays} label="upcoming holidays" onRetry={() => load()}>
-          {holidays[0] ? <ul className="go-row-list"><li><button type="button" className="go-row" onClick={() => onNavigateTab('calendar')}>
-            <DateTile date={holidays[0].date} />
-            <span className="go-row-copy"><strong>{holidays[0].name}</strong><small>{formatLongDate(holidays[0].date)} · {calendar} calendar</small></span>
-            <span className="go-row-link">Open calendar</span><ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />
-          </button></li></ul> : <p className="go-card-empty">No upcoming holidays are listed for your calendar.</p>}
-        </DataRegion>
-      </SectionCard>
-    </Reveal>
-
-    <Reveal>
-      <SectionCard icon={Ticket} title="Upcoming holidays" description={`${calendar} holiday calendar`} actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('holidays')}>All holidays <ArrowRight size={15} /></button>}>
-        <DataRegion state={sections.holidays} label="your holiday calendar" onRetry={() => load()}>
-          {holidays.length > 0 && <ul className="go-ticket-list">{holidays.slice(0, 4).map(h => {
-            const stub = ticketParts(h.date), shift = shifts.find(s => s.holiday_id === h.id), shiftsReady = sections.shifts?.ready && !sections.shifts.error;
-            return <li className="go-ticket" key={h.id}>
-              <div className="go-ticket-stub" aria-hidden="true"><small>{stub.month}</small><b>{stub.day}</b><span>{stub.weekday}</span></div>
-              <div className="go-ticket-body">
-                <strong>{h.name}</strong>
-                <small>{formatMediumDate(h.date)}</small>
-                <span className={`go-ticket-tag${shiftsReady && !shift ? '' : ' is-attention'}`}>{shiftsReady ? (shift?.status ? `Shift: ${shift.status}` : 'No holiday shift requested') : 'Shift status unavailable until loaded'}</span>
-                <div className="go-ticket-actions">
-                  <button type="button" className="go-button go-button-secondary" onClick={() => { setShiftHoliday(h.id); setShiftOpen(true); }}>Shift options</button>
-                  <button type="button" className="go-icon-button" aria-label={`Add ${h.name} to calendar`} title="Add to calendar" onClick={() => downloadIcsFile({ title: h.name, startDate: h.date, endDate: h.date, description: h.description || 'Company holiday' })}><CalendarDays size={17} aria-hidden="true" /></button>
-                </div>
-              </div>
-              <Plane className="go-ticket-plane" aria-hidden="true" />
-            </li>;
-          })}</ul>}
-          {!holidays.length && <p className="go-card-empty">No upcoming holidays are listed. HR can update the company calendar.</p>}
-        </DataRegion>
-      </SectionCard>
-    </Reveal>
-
-    <Reveal className="go-home-pair is-wide-left">
-      <SectionCard icon={History} tone="blue" title="Recent leave requests" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>View all <ArrowRight size={15} /></button>}>
-        <DataRegion state={sections.requests} label="recent requests" onRetry={retryRequests}>
-          {requests.length
-            ? <ul className="go-row-list">{[...requests].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).slice(0, 5).map(r => requestRow(r, r.admin_note ? `HR: ${r.admin_note}` : `Submitted ${new Date(r.submitted_at).toLocaleDateString('en-US', { timeZone: EASTERN_TIME_ZONE })}`))}</ul>
-            : <p className="go-card-empty">Your leave requests will appear here once submitted.</p>}
-        </DataRegion>
-      </SectionCard>
-
-      <SectionCard icon={FolderOpen} title="My documents" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('documents')}>View all <ArrowRight size={15} /></button>}>
-        <DataRegion state={sections.documents} label="documents" onRetry={() => void run('documents', api.getMyDocuments, setDocuments)}>
-          {documents.length > 0 && <ul className="go-row-list">{documents.slice(0, 3).map(doc => <li key={doc.id} className="go-row is-static">
-            <span className="go-row-icon" aria-hidden="true"><FileText size={18} /></span>
-            <span className="go-row-copy"><strong>{doc.name}</strong><small>{doc.category} · Uploaded {new Date(doc.uploaded_at).toLocaleDateString('en-US', { timeZone: EASTERN_TIME_ZONE })}</small></span>
-            <DocumentActions doc={doc} />
-          </li>)}</ul>}
-          {!documents.length && <p className="go-card-empty">HR has not uploaded any documents for you yet.</p>}
-        </DataRegion>
-      </SectionCard>
-    </Reveal>
-
-    <Reveal className="go-workspace-links">
-      <button type="button" onClick={() => onNavigateTab('notifications')}><Bell size={20} /><span><strong>Notifications</strong><small>{unreadCount} unread {unreadCount === 1 ? 'update' : 'updates'}</small></span><ArrowRight size={16} /></button>
-      <button type="button" onClick={() => onNavigateTab('profile')}><ShieldCheck size={20} /><span><strong>My profile</strong><small>Review your contact and work details</small></span><ArrowRight size={16} /></button>
-      <button type="button" onClick={() => onNavigateTab('documents')}><FolderOpen size={20} /><span><strong>My documents</strong><small>Contracts and employment records</small></span><ArrowRight size={16} /></button>
-    </Reveal>
+    <Reveal><TeamCelebrations /></Reveal>
 
     <LeaveRequestModal isOpen={leaveOpen} onClose={() => setLeaveOpen(false)} onSuccess={load} balances={balances} />
     {shiftOpen && <HolidayShiftRequestModal holidays={holidays} initialHolidayId={shiftHoliday} onClose={() => setShiftOpen(false)} onSuccess={() => { setShiftOpen(false); load(); }} />}

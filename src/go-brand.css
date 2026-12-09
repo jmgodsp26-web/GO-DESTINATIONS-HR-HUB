@@ -397,45 +397,65 @@ input.font-mono::placeholder { font-family: 'Nunito', system-ui, sans-serif; let
 /* ---------- Confetti ---------- */
 .go-confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9999; }
 
-/* ---------- Personal hero ---------- */
-.go-polished .go-personal-banner.go-hero {
-  position: relative; display: block; overflow: hidden; isolation: isolate; min-height: 196px; padding: 22px 26px; border: 0; border-radius: 28px;
-  background: linear-gradient(112deg, var(--go-deep) 0%, var(--go-navy) 40%, var(--go-blue) 100%); box-shadow: 0 26px 46px -28px #182E3FE0;
+/* ---------- Employee home: welcome banner ---------- */
+.go-polished .go-hello {
+  position: relative; overflow: hidden; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px;
+  padding: 26px 30px; border-radius: 28px; background: linear-gradient(112deg, var(--go-deep) 0%, var(--go-navy) 45%, var(--go-blue) 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF24, 0 26px 46px -28px #182E3FE0;
 }
-.go-polished .go-hero::before { content: ""; position: absolute; width: 380px; height: 380px; left: -140px; top: -210px; border-radius: 50%; background: radial-gradient(circle, #ED90272E, transparent 66%); z-index: -1; }
-.go-polished .go-hero { container-type: inline-size; }
-.go-hero-sky { position: absolute; top: 0; right: 0; width: calc(100% - 466px); max-width: 720px; height: 100%; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 44px); mask-image: linear-gradient(to right, transparent, #000 44px); }
-.go-sky-cloud { animation: go-drift-cloud 14s ease-in-out infinite alternate; }
-.go-sky-cloud.is-slow { animation-duration: 19s; animation-direction: alternate-reverse; }
-.go-sky-cloud.is-slower { animation-duration: 24s; }
-.go-sky-star { transform-box: fill-box; transform-origin: center; animation: go-twinkle 2.6s ease-in-out infinite; }
-.go-sky-pulse { transform-box: fill-box; transform-origin: center; animation: go-pulse 2.2s ease-out infinite; }
-.go-sky-label { font-family: var(--font-sans); font-size: 12px; font-weight: 800; letter-spacing: .08em; fill: var(--go-mist); }
-.go-sky-label.is-bright { font-size: 13px; letter-spacing: .01em; fill: #fff; }
-.go-sky-label.is-detail { font-size: 11.5px; letter-spacing: .04em; fill: var(--go-apricot); }
-.go-sky-far { transform: translate(calc(var(--hero-x, 0) * -12px), calc(var(--hero-y, 0) * -6px)); transition: transform .6s ease-out; }
-.go-sky-mid { transform: translate(calc(var(--hero-x, 0) * 8px), calc(var(--hero-y, 0) * 5px)); transition: transform .6s ease-out; }
-.go-polished .go-hero { box-shadow: inset 0 1px 0 #FFFFFF24, 0 26px 46px -28px #182E3FE0; }
-.go-hero-body { position: relative; display: grid; gap: 12px; max-width: 560px; }
-.go-polished .go-hero .go-personal-identity { gap: 16px; }
-.go-polished .go-hero .go-personal-avatar { position: relative; width: 60px; height: 60px; border-radius: 50%; border: 0; background: #fff; color: var(--go-navy); font-size: 18px; font-weight: 800; }
-.go-polished .go-hero .go-personal-identity > :first-child { position: relative; }
-.go-polished .go-hero span.go-personal-avatar::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2.5px dashed var(--go-orange); animation: go-spin 18s linear infinite; }
-.go-polished .go-hero .go-personal-identity strong { font-family: var(--go-display); font-size: 24px; font-weight: 600; color: #fff; line-height: 1.2; }
-.go-polished .go-hero .go-personal-identity p { color: var(--go-mist); font-size: 14px; }
-.go-hero-tip { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.45; }
-.go-hero-tip svg { flex: none; margin-top: 2px; color: var(--go-apricot); }
-.go-polished .go-hero .go-personal-actions { gap: 10px; }
-@container (max-width: 1040px) {
-  .go-hero-sky .go-sky-origin { display: none; }
+.go-polished .go-hello::before { content: ""; position: absolute; width: 380px; height: 380px; left: -140px; top: -230px; border-radius: 50%; background: radial-gradient(circle, #ED902733, transparent 66%); z-index: -1; }
+.go-polished .go-hello::after { content: ""; position: absolute; width: 300px; height: 300px; right: -90px; bottom: -200px; border-radius: 50%; background: radial-gradient(circle, #FFFFFF14, transparent 68%); z-index: -1; }
+.go-hello-copy { flex: 1 1 360px; min-width: 0; }
+.go-polished .go-main .go-hello .go-hello-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; font-family: var(--go-display); font-size: clamp(26px, 2.6vw, 34px); font-weight: 600; line-height: 1.15; color: #fff; }
+.go-hello-title > span { color: var(--go-apricot); }
+.go-hello-title .go-sun-mark { width: 30px; height: 30px; color: var(--go-apricot); }
+.go-hello-line { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; color: #E4EAF1; font-size: 15px; font-weight: 600; line-height: 1.45; }
+.go-hello-line svg { flex: none; margin-top: 3px; color: var(--go-apricot); }
+.go-hello-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.go-polished .go-hello .go-hello-refresh { width: 46px; min-width: 46px; padding: 0; justify-content: center; }
+.go-polished .go-hello .go-hello-refresh:disabled svg { animation: go-spin 1s linear infinite; }
+
+/* ---------- Employee home: layout and cards ---------- */
+.go-home-clean { container-type: inline-size; }
+.go-home-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.go-home-col { display: grid; gap: 24px; min-width: 0; }
+.go-home-col > * { min-width: 0; }
+/* In the tidy home columns the pinned note sits straight, like the cards around it. */
+.go-home-columns .go-note { transform: none; margin-top: 0; }
+.go-home-columns .go-note:is(:hover, :focus-within) { transform: translateY(-4px); }
+.go-meter-list { display: grid; gap: 16px; margin: 0; padding: 4px 0 0; list-style: none; }
+.go-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 12px; }
+.go-meter-label { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 800; color: var(--go-navy); }
+.go-meter-label svg { flex: none; align-self: center; color: var(--go-blue); }
+.go-meter-figure { font-size: 13.5px; font-weight: 600; color: var(--go-text-muted); white-space: nowrap; }
+.go-meter-figure b { margin-right: 2px; font-family: var(--go-display); font-size: 24px; font-weight: 600; color: var(--go-navy); }
+.go-meter-track { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--go-cloud); overflow: hidden; }
+.go-meter-track > span { display: block; height: 100%; min-width: 0; border-radius: inherit; background: linear-gradient(90deg, #F2A548, var(--go-orange)); }
+.go-home-clean .go-row.is-static { flex-wrap: wrap; row-gap: 6px; }
+.go-row-end { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.go-row-end .go-button { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.go-polished .go-row-end .go-icon-button { width: 36px; height: 36px; border: 0; background: transparent; box-shadow: none; color: var(--go-blue); }
+.go-polished .go-row-end .go-icon-button:hover { background: var(--go-cloud); }
+.go-doc-row .go-row-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+@container (max-width: 760px) {
+  .go-home-columns { grid-template-columns: minmax(0, 1fr); }
+  .go-home-col { display: contents; }
+  .go-home-balances { order: 1; }
+  .go-home-requests { order: 2; }
+  .go-home-holidays { order: 3; }
+  .go-home-documents { order: 4; }
+  .go-home-columns .go-note { order: 5; }
 }
-@container (max-width: 860px) {
-  .go-hero-sky { width: 100%; max-width: none; opacity: .5; -webkit-mask-image: none; mask-image: none; }
-  .go-hero-sky .go-sky-route { display: none; }
+@media (max-width: 480px) {
+  .go-hello-actions .go-button:not(.go-hello-refresh) > svg { display: none; }
 }
 @media (max-width: 767px) {
-  .go-polished .go-personal-banner.go-hero { padding: 22px 20px; border-radius: 24px; }
-  .go-polished .go-hero .go-personal-identity strong { font-size: 20px; }
+  .go-polished .go-hello { padding: 22px 20px; border-radius: 24px; }
+  .go-hello-actions { width: 100%; }
+  .go-hello-actions .go-button:not(.go-hello-refresh) { flex: 1 1 0; padding-inline: 10px; }
+  .go-hello-actions .go-button:not(.go-hello-refresh) { white-space: nowrap; }
+  .go-home-columns, .go-home-col { gap: 18px; }
+  .go-row-end { width: 100%; margin-left: 0; padding-left: 56px; }
 }
 
 /* ---------- Dashboard composition ---------- */
@@ -923,7 +943,6 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
 @media (prefers-reduced-motion: reduce) {
   .go-reveal { opacity: 1; transform: none; }
   .go-note, .go-note:hover { transform: none; }
-  .go-sky-far, .go-sky-mid { transform: none; }
   .go-tilt, .go-tilt:hover { transform: none !important; }
   .go-polished::before, .go-polished::after { animation: none !important; }
 }

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { greetingFor, isNightHour, titleWords, ringOffset, RING_CIRCUMFERENCE, countUpValue, formatTripRange, formatMediumDate, ticketParts, nextTimeOff, heroTip, reviewOutlook, buddyMessages, daysBetween, countdownLabel, formatLeaveSpan, balanceSummary, leaveTypeList, coverageLabel, formatDateRange, formatDayCount, formatStamp, friendlyMessage, balanceCardFigures } from '../src/utils/brandDisplay.ts';
+import { greetingFor, isNightHour, titleWords, ringOffset, RING_CIRCUMFERENCE, countUpValue, formatTripRange, formatMediumDate, ticketParts, nextTimeOff, heroTip, homeRequests, inDaysLabel, reviewOutlook, buddyMessages, daysBetween, countdownLabel, formatLeaveSpan, balanceSummary, leaveTypeList, coverageLabel, formatDateRange, formatDayCount, formatStamp, friendlyMessage, balanceCardFigures } from '../src/utils/brandDisplay.ts';
 import { auditTone, groupAuditLogs } from '../src/utils/auditDisplay.ts';
 
 const leave = (overrides = {}) => ({ id: 'r1', employee_id: 'e1', employee_name: 'Synthetic Person', employee_department: 'Operations', leave_type: 'Vacation Leave', start_date: '2026-12-21', end_date: '2026-12-23', total_days: 3, status: 'Approved', reason: 'Synthetic', submitted_at: '2026-11-01T00:00:00Z', ...overrides });
@@ -223,4 +223,26 @@ test('balance cards show a dash without an allowance and only draw a ring when d
   assert.equal((grid.match(/go-balance-card/g) || []).length, 2);
   assert.match(visible(grid), /Vacation Leave.*of 20 days left.*Medical Leave.*No allowance assigned/);
   assert.doesNotMatch(grid, /<button/);
+});
+
+test('the home page lists the next time off first, then what HR still has, then the latest decisions', () => {
+  const make = (id, status, start_date, submitted_at, end_date = start_date) => ({ id, status, start_date, end_date, submitted_at, leave_type: 'Vacation Leave', total_days: 1 });
+  const list = [
+    make('old-approved', 'Approved', '2026-11-12', '2026-11-01T00:00:00Z'),
+    make('rejected', 'Rejected', '2026-10-05', '2026-12-01T00:00:00Z'),
+    make('pending-late', 'Pending', '2027-02-10', '2026-12-08T00:00:00Z'),
+    make('pending-soon', 'Pending', '2027-01-18', '2026-12-09T00:00:00Z'),
+    make('next', 'Approved', '2026-12-21', '2026-11-20T00:00:00Z', '2026-12-23'),
+    make('later-approved', 'Approved', '2027-03-01', '2026-11-25T00:00:00Z'),
+  ];
+  assert.deepEqual(homeRequests(list, '2026-12-09').map(x => [x.request.id, x.role]),
+    [['next', 'next'], ['pending-soon', 'waiting'], ['pending-late', 'waiting'], ['rejected', 'recent'], ['later-approved', 'recent']]);
+  assert.equal(homeRequests(list, '2026-12-22')[0].role, 'current', 'leave being taken today comes first');
+  assert.equal(homeRequests(list, '2026-12-09', 2).length, 2);
+  assert.deepEqual(homeRequests([], '2026-12-09'), []);
+  assert.equal(new Set(homeRequests(list, '2026-12-09', 10).map(x => x.request.id)).size, 6, 'no request is listed twice');
+  assert.equal(inDaysLabel('2026-12-09', '2026-12-09'), 'Today');
+  assert.equal(inDaysLabel('2026-12-09', '2026-12-10'), 'Tomorrow');
+  assert.equal(inDaysLabel('2026-12-09', '2026-12-24'), 'In 15 days');
+  assert.equal(inDaysLabel('2026-12-09', '2026-12-01'), '');
 });
