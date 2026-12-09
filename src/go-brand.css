@@ -462,7 +462,7 @@ input.font-mono::placeholder { font-family: 'Nunito', system-ui, sans-serif; let
 .go-note-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; background: var(--go-cream); color: var(--go-orange-ink); font-size: 12px; font-weight: 800; }
 .go-note-tag em { margin-left: 4px; padding: 0 7px; border-radius: 999px; background: var(--go-orange); color: var(--go-on-orange); font-style: normal; font-size: 11px; }
 .go-note:hover .go-note-tag svg { animation: go-ring .7s ease-in-out; transform-origin: 50% 20%; }
-.go-note-title { display: block; font-family: var(--go-display); font-size: 21px; font-weight: 600; line-height: 1.2; color: var(--go-navy); overflow-wrap: anywhere; }
+.go-note-title { display: block; font-family: var(--go-display); font-size: 21px; font-weight: 600; line-height: 1.2; color: var(--go-navy); overflow-wrap: anywhere; text-wrap: balance; }
 .go-note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: 14px; line-height: 1.55; color: var(--go-text-soft); white-space: pre-line; overflow-wrap: anywhere; }
 .go-note-read { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; padding: 5px 12px; border-radius: 999px; background: #FFFFFFB3; border: 1.5px dashed var(--go-apricot); color: var(--go-orange-ink); font-size: 12.5px; font-weight: 800; transition: background-color .2s; }
 .go-note-read svg { transition: transform .3s var(--go-spring); }
@@ -482,6 +482,19 @@ input.font-mono::placeholder { font-family: 'Nunito', system-ui, sans-serif; let
 /* Leave balance cards with rings. */
 .go-balance-zone { min-height: 224px; }
 .go-balance-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.go-balance-grid.is-count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.go-balance-grid.is-count-1 { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: center; }
+/* Leave without an allowance is named once instead of getting an empty card each. */
+.go-balance-note { display: flex; align-items: center; gap: 8px; margin: 12px 2px 0; font-size: 13px; font-weight: 600; color: var(--go-text-muted); }
+.go-balance-note svg { flex: none; color: var(--go-blue); }
+.go-balance-note.is-card { align-items: flex-start; gap: 10px; margin: 0; padding: 0 8px; font-size: 14px; line-height: 1.5; }
+.go-balance-note.is-card svg { margin-top: 2px; }
+.go-balance-note.is-card strong { display: block; font-weight: 800; color: var(--go-navy); }
+/* A document row keeps the file name whole and lets its actions drop underneath when space is tight. */
+.go-row.go-doc-row { flex-wrap: wrap; row-gap: 4px; }
+.go-doc-row .go-row-copy { flex: 1 1 180px; }
+.go-doc-row .go-row-copy strong { overflow-wrap: break-word; }
+.go-doc-row .go-file-actions { margin-left: auto; }
 .go-polished .go-balance-card { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; width: 100%; padding: 20px 22px; text-align: left; background: #fff; border: 1.5px solid var(--go-line); border-radius: var(--go-card-radius); box-shadow: var(--go-card-shadow); }
 .go-balance-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: var(--go-navy); }
 .go-balance-label svg { flex: none; color: var(--go-blue); transition: transform .4s var(--go-spring); }
@@ -858,7 +871,7 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
 }
 @media (max-width: 1180px) {
   .go-home-duo, .go-home-pair, .go-home-pair.is-wide-left { grid-template-columns: minmax(0, 1fr); }
-  .go-balance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .go-balance-grid, .go-balance-grid.is-count-3, .go-balance-grid.is-count-1 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .go-ticket-list.is-three { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
   .go-note { transform: rotate(-.6deg); }
 }
@@ -877,6 +890,7 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
   .go-card-head { flex-wrap: wrap; }
   .go-card-actions:has(> :nth-child(2)) { width: 100%; justify-content: flex-start; }
   .go-balance-grid { gap: 12px; }
+  .go-balance-grid.is-count-1 { grid-template-columns: minmax(0, 1fr); }
   .go-polished .go-balance-card { padding: 16px; }
   .go-balance-figure strong { font-size: 36px; }
   .go-balance-ring { width: 56px; height: 56px; }

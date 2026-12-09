@@ -1,14 +1,14 @@
-import { EASTERN_TIME_ZONE, easternDate } from '../../utils/easternTime';
+import { easternDate } from '../../utils/easternTime';
 import { TeamCelebrations } from './TeamCelebrations';
 import React, { useCallback, useEffect, useState } from 'react';
 import { OnboardingWidget } from '../onboarding/OnboardingWidget';
-import { CalendarDays, Plus, Briefcase, History, Plane, HeartPulse, CalendarCheck, ArrowRight, FolderOpen, ShieldCheck, Bell, RefreshCw, Coffee, Hourglass, TreePalm, Ticket, FileText, ChevronRight } from 'lucide-react';
+import { CalendarDays, Plus, Briefcase, History, Plane, HeartPulse, CalendarCheck, ArrowRight, FolderOpen, ShieldCheck, Bell, RefreshCw, Coffee, Hourglass, TreePalm, Ticket, FileText, ChevronRight, Info } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSections } from '../../hooks/useSections';
 import { DataRegion } from '../common/LoadFeedback';
 import { BalanceCard, DateTile, MoonMark, PageHeading, Reveal, SectionCard, StatusPill, SunMark } from '../common/WorkspaceUI';
 import { JourneySky } from './JourneySky';
-import { balanceCardFigures, balanceSummary, countdownLabel, formatLeaveSpan, formatLongDate, formatMediumDate, greetingFor, heroTip, isNightHour, leaveTypeList, nextTimeOff, ticketParts } from '../../utils/brandDisplay';
+import { balanceCardFigures, balanceSummary, countdownLabel, formatLeaveSpan, formatLongDate, formatMediumDate, formatStamp, greetingFor, heroTip, isNightHour, leaveTypeList, nextTimeOff, ticketParts } from '../../utils/brandDisplay';
 import { prefersReducedMotion } from '../../utils/confetti';
 import { AnnouncementNote } from '../announcements/AnnouncementsView';
 import { DocumentActions } from '../documents/DocumentActions';
@@ -58,7 +58,14 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
   const vacation = balances.find(b => b.leave_type === 'Vacation Leave');
   const sick = balances.find(b => b.leave_type === 'Sick Leave');
   const otherPaid = paid.filter(b => !['Vacation Leave', 'Sick Leave'].includes(b.leave_type));
-  const other = balanceSummary(otherPaid), combined = balanceSummary(paid);
+  // Only leave with an allowance gets a card; the rest is named once in a short note.
+  const assigned = (b?: LeaveBalance) => Boolean(b && b.allocated_days > 0);
+  const otherAssigned = otherPaid.filter(assigned);
+  const other = balanceSummary(otherAssigned), combined = balanceSummary(paid);
+  const unassigned = leaveTypeList(paid.filter(b => !assigned(b) && b.leave_type !== 'Holiday Shift Credit'));
+  const balanceCards = [assigned(vacation), assigned(sick), otherAssigned.length > 0].filter(Boolean).length;
+  const showCombined = balanceCards > 1;
+  const role = [user.job_title, user.department].filter((part, index, all) => part && all.indexOf(part) === index).join(' · ');
   const tip = sections.balances?.ready && sections.requests?.ready ? heroTip({ vacation, next: trip }) : 'Loading your time off…';
   const leaveLink = (r: LeaveRequest) => onNavigateTab(`personal/leave?request=${encodeURIComponent(r.id)}`);
   const retryRequests = () => void run('requests', () => api.getLeaveRequests({ scope: 'mine' }), setRequests);
@@ -85,7 +92,7 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
       <div className="go-hero-body">
         <div className="go-personal-identity">
           {user.avatar_url?.trim() ? <img src={user.avatar_url} alt="" className="go-personal-avatar" /> : <span className="go-personal-avatar" aria-hidden="true">{user.full_name.split(' ').map(n => n[0]).slice(0, 2).join('')}</span>}
-          <div><strong>{user.full_name}</strong><p>{[user.job_title, user.department].filter(Boolean).join(' · ')}</p></div>
+          <div><strong>{user.full_name}</strong>{role && <p>{role}</p>}</div>
         </div>
         <p className="go-hero-tip"><Plane size={16} aria-hidden="true" />{tip}</p>
         <div className="go-personal-actions">
@@ -107,12 +114,14 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
       <div className="go-section-head"><h2>Your leave balances</h2><button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>See all balances <ArrowRight size={15} /></button></div>
       {!sections.balances?.ready && !sections.balances?.error && <div className="go-balance-grid" role="status" aria-label="Loading leave balances">{[0, 1, 2, 3].map(i => <div key={i} className="go-balance-card go-skeleton" />)}</div>}
       {(sections.balances?.ready || sections.balances?.error) && <DataRegion state={sections.balances} label="leave balances" onRetry={() => void run('balances', api.getLeaveBalances, setBalances)}>
-        <div className="go-balance-grid">
-          <BalanceCard label="Vacation Leave" icon={Plane} {...single(vacation)} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Sick Leave" icon={HeartPulse} {...single(sick)} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Other paid leave" icon={Briefcase} remaining={other.remaining} unit="days left" fraction={other.fraction} caption={leaveTypeList(otherPaid) || 'No other paid leave'} onClick={() => onNavigateTab('leave')} />
-          <BalanceCard label="Combined balance" icon={CalendarCheck} remaining={combined.remaining} unit="paid days left" fraction={combined.fraction} caption="Across all paid leave" inverse />
-        </div>
+        {balanceCards > 0 ? <div className={`go-balance-grid is-count-${balanceCards + (showCombined ? 1 : 0)}`}>
+          {assigned(vacation) && <BalanceCard label="Vacation Leave" icon={Plane} {...single(vacation)} onClick={() => onNavigateTab('leave')} />}
+          {assigned(sick) && <BalanceCard label="Sick Leave" icon={HeartPulse} {...single(sick)} onClick={() => onNavigateTab('leave')} />}
+          {otherAssigned.length > 0 && <BalanceCard label="Other paid leave" icon={Briefcase} remaining={other.remaining} unit="days left" fraction={other.fraction} caption={leaveTypeList(otherAssigned)} onClick={() => onNavigateTab('leave')} />}
+          {showCombined && <BalanceCard label="Combined balance" icon={CalendarCheck} remaining={combined.remaining} unit="paid days left" fraction={combined.fraction} caption="Across all paid leave" inverse />}
+          {!showCombined && unassigned && <p className="go-balance-note is-card"><Info size={18} aria-hidden="true" /><span><strong>No allowance assigned</strong>{unassigned} leave. Ask HR if you expected one.</span></p>}
+        </div> : <p className="go-card-empty">No leave allowance has been assigned to you yet. Ask HR if you expected one.</p>}
+        {showCombined && unassigned && <p className="go-balance-note"><Info size={16} aria-hidden="true" />No allowance assigned for {unassigned} leave.</p>}
       </DataRegion>}
     </section>
 
@@ -155,14 +164,14 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
     <Reveal>
       <SectionCard icon={Ticket} title="Upcoming holidays" description={`${calendar} holiday calendar`} actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('holidays')}>All holidays <ArrowRight size={15} /></button>}>
         <DataRegion state={sections.holidays} label="your holiday calendar" onRetry={() => load()}>
-          {holidays.length > 0 && <ul className="go-ticket-list">{holidays.slice(0, 4).map(h => {
+          {holidays.length > 0 && <ul className="go-ticket-list is-three">{holidays.slice(0, 3).map(h => {
             const stub = ticketParts(h.date), shift = shifts.find(s => s.holiday_id === h.id), shiftsReady = sections.shifts?.ready && !sections.shifts.error;
             return <li className="go-ticket" key={h.id}>
               <div className="go-ticket-stub" aria-hidden="true"><small>{stub.month}</small><b>{stub.day}</b><span>{stub.weekday}</span></div>
               <div className="go-ticket-body">
                 <strong>{h.name}</strong>
                 <small>{formatMediumDate(h.date)}</small>
-                <span className={`go-ticket-tag${shiftsReady && !shift ? '' : ' is-attention'}`}>{shiftsReady ? (shift?.status ? `Shift: ${shift.status}` : 'No holiday shift requested') : 'Shift status unavailable until loaded'}</span>
+                {shiftsReady && shift?.status && <span className="go-ticket-tag is-attention">Shift: {shift.status}</span>}
                 <div className="go-ticket-actions">
                   <button type="button" className="go-button go-button-secondary" onClick={() => { setShiftHoliday(h.id); setShiftOpen(true); }}>Shift options</button>
                   <button type="button" className="go-icon-button" aria-label={`Add ${h.name} to calendar`} title="Add to calendar" onClick={() => downloadIcsFile({ title: h.name, startDate: h.date, endDate: h.date, description: h.description || 'Company holiday' })}><CalendarDays size={17} aria-hidden="true" /></button>
@@ -180,16 +189,16 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
       <SectionCard icon={History} tone="blue" title="Recent leave requests" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('leave')}>View all <ArrowRight size={15} /></button>}>
         <DataRegion state={sections.requests} label="recent requests" onRetry={retryRequests}>
           {requests.length
-            ? <ul className="go-row-list">{[...requests].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).slice(0, 5).map(r => requestRow(r, r.admin_note ? `HR: ${r.admin_note}` : `Submitted ${new Date(r.submitted_at).toLocaleDateString('en-US', { timeZone: EASTERN_TIME_ZONE })}`))}</ul>
+            ? <ul className="go-row-list">{[...requests].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).slice(0, 5).map(r => requestRow(r, r.admin_note ? `HR: ${r.admin_note}` : `Submitted ${formatStamp(r.submitted_at)}`))}</ul>
             : <p className="go-card-empty">Your leave requests will appear here once submitted.</p>}
         </DataRegion>
       </SectionCard>
 
       <SectionCard icon={FolderOpen} title="My documents" actions={<button type="button" className="go-button go-button-quiet" onClick={() => onNavigateTab('documents')}>View all <ArrowRight size={15} /></button>}>
         <DataRegion state={sections.documents} label="documents" onRetry={() => void run('documents', api.getMyDocuments, setDocuments)}>
-          {documents.length > 0 && <ul className="go-row-list">{documents.slice(0, 3).map(doc => <li key={doc.id} className="go-row is-static">
+          {documents.length > 0 && <ul className="go-row-list">{documents.slice(0, 3).map(doc => <li key={doc.id} className="go-row is-static go-doc-row">
             <span className="go-row-icon" aria-hidden="true"><FileText size={18} /></span>
-            <span className="go-row-copy"><strong>{doc.name}</strong><small>{doc.category} · Uploaded {new Date(doc.uploaded_at).toLocaleDateString('en-US', { timeZone: EASTERN_TIME_ZONE })}</small></span>
+            <span className="go-row-copy"><strong>{doc.name}</strong><small>{doc.category} · {formatStamp(doc.uploaded_at)}</small></span>
             <DocumentActions doc={doc} />
           </li>)}</ul>}
           {!documents.length && <p className="go-card-empty">HR has not uploaded any documents for you yet.</p>}
