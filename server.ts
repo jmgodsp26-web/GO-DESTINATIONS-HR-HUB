@@ -465,6 +465,16 @@ apiRouter.post('/api/leave-requests', authMiddleware, (req: AuthenticatedRequest
   }
 });
 
+// HR enters leave agreed outside the system; it is saved as approved.
+apiRouter.post('/api/admin/leave-requests', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { employee_id, leave_type, start_date, end_date, reason, is_half_day, half_day_period } = req.body || {};
+    res.status(201).json(db.addLeaveForEmployee(employee_id, { leave_type, start_date, end_date, reason, is_half_day, half_day_period }, req.user!));
+  } catch (error: any) {
+    res.status(400).json({ error: error.message || 'Failed to add the leave.' });
+  }
+});
+
 apiRouter.patch('/api/leave-requests/:id/review', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     const { action, admin_note } = req.body;
