@@ -55,7 +55,7 @@ export function readPlanFor(method: string, pathname: string, token: string): Re
 const LEAVE_TABLES = ['users', 'sessions', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'leaveAttachments', 'auditLogs', 'notifications'] as const;
 export function writeTablesFor(method: string, pathname: string) {
   const route = pathname.replace(/\/+$/, '').toLowerCase();
-  if ((method === 'POST' && route === '/leave-requests') ||
+  if ((method === 'POST' && (route === '/leave-requests' || route === '/admin/leave-requests')) ||
       (method === 'PATCH' && /^\/leave-requests\/[^/]+\/(review|cancel)$/.test(route)) ||
       (method === 'DELETE' && /^\/leave-requests\/[^/]+$/.test(route))) return [...LEAVE_TABLES];
   if (method === 'PATCH' && route === '/celebrations/visibility') return ['users','sessions','celebrationPreferences'] as const;

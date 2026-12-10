@@ -250,6 +250,14 @@ export const api = {
     });
   },
 
+  /** HR enters leave agreed outside the system; it is saved as approved. */
+  async addLeaveForEmployee(data: {
+    employee_id: string; leave_type: LeaveType; start_date: string; end_date: string; reason: string;
+    is_half_day?: boolean; half_day_period?: HalfDayPeriod;
+  }): Promise<LeaveRequest> {
+    return request<LeaveRequest>('/api/admin/leave-requests', { method: 'POST', body: JSON.stringify(data) });
+  },
+
   async reviewLeaveRequest(
     requestId: string,
     action: 'Approved' | 'Rejected',

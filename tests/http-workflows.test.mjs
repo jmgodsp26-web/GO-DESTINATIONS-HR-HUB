@@ -147,6 +147,24 @@ try{
    assert.equal((await call(path,'PATCH',payload,admin)).status,400);
    const saved=await call('/api/leave-balances','GET',undefined,employee.cookie);assert.equal(saved.data.find(b=>b.leave_type==='Sick Leave').used_days,1);
  });
+ await check('HR adds approved leave for an employee over HTTP',async()=>{
+   const path='/api/admin/leave-requests';
+   const body={employee_id:employee.id,leave_type:'Vacation Leave',start_date:'2026-11-09',end_date:'2026-11-11',reason:'Approved by email before the system'};
+   const vacation=async()=>(await call('/api/leave-balances','GET',undefined,employee.cookie)).data.find(b=>b.leave_type==='Vacation Leave').used_days;
+   const before=await vacation();
+   assert.equal((await call(path,'POST',body,employee.cookie)).status,403);
+   assert.equal((await call(path,'POST',body)).status,401);
+   assert.equal((await call(path,'POST',{...body,employee_id:'nobody'},admin)).status,400);
+   assert.equal((await call(path,'POST',{...body,end_date:'2026-11-01'},admin)).status,400);
+   assert.equal(await vacation(),before);
+   const added=await call(path,'POST',body,admin);assert.equal(added.status,201);assert.equal(added.data.status,'Approved');assert.equal(added.data.total_days,3);assert.equal(added.data.employee_id,employee.id);
+   assert.equal(await vacation(),before+3);
+   assert.equal((await call(path,'POST',body,admin)).status,400);
+   const mine=await call('/api/leave-requests','GET',undefined,employee.cookie);assert.equal(mine.data.find(r=>r.id===added.data.id).status,'Approved');
+   const notes=await call('/api/notifications','GET',undefined,employee.cookie);assert.ok(notes.data.some(n=>n.request_id===added.data.id&&n.title==='Leave Added by HR'));
+   assert.equal((await call(`/api/leave-requests/${added.data.id}/cancel`,'PATCH',{reason:'Synthetic clean-up'},admin)).status,200);
+   assert.equal(await vacation(),before);
+ });
  await check('calendar redacts others medical reason',async()=>{const r=await call('/api/calendar','GET',undefined,employee.cookie);assert.equal(JSON.stringify(r.data).includes('SYNTHETIC_PRIVATE_MEDICAL_REASON'),false);});
  await check('admin personal calendar and holiday coverage use employee privacy while admin view stays available',async()=>{
    for(const route of ['/api/calendar?view=personal','/api/holiday-coverage?upcoming_only=false&view=personal','/api/holiday-coverage/'+holiday.data.id+'?view=personal']){
@@ -181,5 +199,5 @@ try{
  });
  await check('bodyless logout works and invalidates session',async()=>{assert.equal((await call('/api/auth/logout','POST',undefined,employee.cookie)).status,200);assert.equal((await call('/api/auth/me','GET',undefined,employee.cookie)).status,401);});
 }finally{const exited=new Promise(r=>child.once('exit',r));child.kill();await exited;await rm(dir,{recursive:true,force:true});}
-assert.equal(results.length,27);
+assert.equal(results.length,28);
 });

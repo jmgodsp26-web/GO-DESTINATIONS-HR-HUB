@@ -479,6 +479,21 @@ input.font-mono::placeholder { font-family: 'Nunito', system-ui, sans-serif; let
 .go-note-empty .go-note-foot { margin-top: auto; width: 100%; }
 .go-note-error { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #9F1239; }
 
+/* HR adds leave for an employee. */
+.go-add-leave { display: grid; gap: 18px; }
+.go-add-leave-intro { margin: 0; font-size: 14px; line-height: 1.55; color: var(--go-text-soft); }
+.go-add-leave-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.go-add-leave-fields .is-wide { grid-column: 1 / -1; }
+.go-add-leave-check { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 14px; font-weight: 700; color: var(--go-navy); }
+.go-add-leave-check input { width: 18px; height: 18px; }
+.go-add-leave-summary { display: grid; gap: 4px; }
+.go-add-leave-summary p { margin: 0; }
+.go-add-leave-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+@media (max-width: 560px) {
+  .go-add-leave-fields { grid-template-columns: minmax(0, 1fr); }
+  .go-add-leave-actions .go-button { flex: 1 1 100%; }
+}
+
 /* Leave balance cards with rings. */
 .go-balance-zone { min-height: 224px; }
 .go-balance-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }

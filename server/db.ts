@@ -1268,6 +1268,51 @@ export class HRDatabase {
     return request;
   }
 
+  /**
+   * HR enters leave for an employee and it is saved as approved straight away:
+   * leave agreed outside the system (by email, on paper, before HR Hub was in
+   * use). It goes through the same checks as a normal request, so the working
+   * days, overlaps and balance are all enforced, and it is all-or-nothing.
+   */
+  public addLeaveForEmployee(employeeId: string, data: {
+    leave_type: LeaveType; start_date: string; end_date?: string; reason: string;
+    is_half_day?: boolean; half_day_period?: 'morning' | 'afternoon';
+  }, adminUser: UserProfile): LeaveRequest {
+    if (adminUser.role !== 'admin') throw new Error('Administrator access required.');
+    const employee = typeof employeeId === 'string' ? this.getProfile(employeeId) : undefined;
+    if (!employee) throw new Error('Employee not found.');
+    if (employee.id === adminUser.id) throw new Error('You cannot add approved leave for yourself. Ask another administrator.');
+    if (employee.status === 'disabled') throw new Error('This employee account is disabled. Reactivate it before adding leave.');
+    if (!data || typeof data !== 'object') throw new Error('Please fill in all required fields.');
+    const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00Z'));
+    if (!isDate(data.start_date) || (data.end_date !== undefined && data.end_date !== '' && !isDate(data.end_date))) throw new Error('Enter valid leave dates.');
+    if (data.end_date && data.end_date < data.start_date) throw new Error('The last day cannot be before the first day.');
+    const request = this.submitLeaveRequest(employee, {
+      leave_type: data.leave_type, start_date: data.start_date, end_date: data.end_date || data.start_date, reason: data.reason,
+      is_half_day: data.is_half_day, half_day_period: data.half_day_period,
+    });
+    // HR entered it, so nobody needs a "new request to review" alert.
+    this.notifications = this.notifications.filter(n => !(n.type === 'new_request' && n.request_id === request.id));
+    try {
+      this.reviewLeaveRequest(request.id, 'Approved', adminUser, 'Added by HR on the employee’s behalf.');
+    } catch (error) {
+      this.leaveRequests = this.leaveRequests.filter(r => r.id !== request.id);
+      throw error;
+    }
+    const span = `${request.start_date}${request.start_date !== request.end_date ? ' to ' + request.end_date : ''}`;
+    const approved = this.notifications.find(n => n.type === 'leave_approved' && n.request_id === request.id);
+    if (approved) {
+      approved.title = 'Leave Added by HR';
+      approved.message = `${adminUser.full_name} added your ${request.leave_type} (${span}, ${request.total_days} day(s)) to HR Hub as approved leave. You do not need to submit it again.`;
+    }
+    this.logAudit({
+      action: 'Leave added by HR', user_id: adminUser.id, user_name: adminUser.full_name, user_role: adminUser.role,
+      target_type: 'leave_request', target_id: request.id,
+      details: `Entered ${request.leave_type} (${request.total_days} day(s), ${span}) for ${employee.full_name} as approved leave. Reason: ${request.reason}`,
+    });
+    return request;
+  }
+
   public reviewLeaveRequest(
     requestId: string,
     action: 'Approved' | 'Rejected',
