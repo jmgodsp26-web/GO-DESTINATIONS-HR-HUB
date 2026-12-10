@@ -13,7 +13,7 @@ import rateLimit from 'express-rate-limit';
 import { createServer as createViteServer } from 'vite';
 import { db, policyFileUrl } from './server/db.js';
 import { transact, initializeDatabase } from './server/persistence.js';
-import { readPlanFor, writeTablesFor, sessionIdFor } from './server/read-plan.js';
+import { readPlanFor, writeTablesFor, sessionIdFor, leaveEmployeeIdFor } from './server/read-plan.js';
 import { personalDashboard, administrationDashboard } from './server/dashboard.js';
 import { compressedAssets } from './server/assets.js';
 import { sendJson } from './server/json-response.js';
@@ -215,7 +215,7 @@ app.use('/api', async (req: Request, res: Response) => {
   // Protected routes first confirm the cookie names a stored session.
   const authSessionId = publicRoute ? undefined : sessionIdFor(sessionToken(req));
   const writeLeaveRequestId = writeTables && /^\/leave-requests\/([^/]+)(?:\/(?:review|cancel))?\/?$/.exec(req.path)?.[1];
-  const writeEmployeeId = writeTables && /^\/employees\/([a-z0-9_-]+)\/work-schedule\/?$/i.exec(req.path)?.[1];
+  const writeEmployeeId = writeTables && leaveEmployeeIdFor(req.method, req.path, req.body);
   const employeeDocumentId = /^\/documents\/([^/]+)\/file\/?$/.exec(req.path)?.[1];
   const leaveAttachmentId = /^\/leave-attachments\/([a-f0-9-]{36})\/?$/.exec(req.path)?.[1];
   const legacyDocuments = /^\/(?:my-documents|admin\/employees\/[^/]+\/documents)\/?$/.test(req.path) && ['GET', 'HEAD'].includes(req.method);
@@ -469,6 +469,8 @@ apiRouter.post('/api/leave-requests', authMiddleware, (req: AuthenticatedRequest
 apiRouter.post('/api/admin/leave-requests', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     const { employee_id, leave_type, start_date, end_date, reason, is_half_day, half_day_period } = req.body || {};
+    // The save loads this employee's leave only when the id is one it can look up.
+    if (leaveEmployeeIdFor(req.method, '/admin/leave-requests', req.body) !== employee_id) return res.status(400).json({ error: 'Employee not found.' });
     res.status(201).json(db.addLeaveForEmployee(employee_id, { leave_type, start_date, end_date, reason, is_half_day, half_day_period }, req.user!));
   } catch (error: any) {
     res.status(400).json({ error: error.message || 'Failed to add the leave.' });

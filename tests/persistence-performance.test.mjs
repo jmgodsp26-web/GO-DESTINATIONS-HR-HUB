@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { HRDatabase, hashPassword } from '../server/db.ts';
 import { transactFirestore } from '../server/persistence.ts';
-import { readPlanFor, writeTablesFor } from '../server/read-plan.ts';
+import { readPlanFor, writeTablesFor, leaveEmployeeIdFor } from '../server/read-plan.ts';
 
 process.env.INITIAL_ADMIN_EMAIL = 'performance-admin@example.test';
 process.env.INITIAL_ADMIN_PASSWORD = 'Synthetic-Performance-Only-938!';
@@ -193,6 +193,38 @@ test('reviewed leave write plans preserve approval/cancellation accounting and u
   assert.ok(f.reads.includes('hr_v2_leaveRequests/' + request.id));
   assert.ok(f.queries.filter(q => q.path === 'hr_v2_leaveBalances').every(q => q.filters.some(f => f.field === 'employee_id' && f.value === 'employee-1')));
   assert.ok(f.writes.includes('hr_v2_meta/state')); assert.equal(writeTablesFor('DELETE', '/employees/person'), undefined);
+});
+
+test('HR adding leave for an employee checks and saves that employee’s rows, not the administrator’s', async () => {
+  const f = fixture(); f.documents.get('hr_v2_users/employee-0').profile.role = 'admin';
+  // The administrator has no days left; the employee has a full allowance.
+  const adminBalance = f.documents.get('hr_v2_leaveBalances/balance-0'); adminBalance.used_days = adminBalance.allocated_days;
+  const before = f.documents.get('hr_v2_leaveBalances/balance-2').used_days;
+  const add = body => transactFirestore(f.firestore, async db => ({ result: db.addLeaveForEmployee(body.employee_id, body, db.getUserByToken('synthetic-session-0')), commit: true }), {
+    writeTables: writeTablesFor('POST', '/admin/leave-requests'), writeSessionId: hash('synthetic-session-0'), authSessionId: hash('synthetic-session-0'),
+    writeEmployeeId: leaveEmployeeIdFor('POST', '/admin/leave-requests', body),
+  });
+  const body = { employee_id: 'employee-2', leave_type: 'Vacation Leave', start_date: '2027-01-04', end_date: '2027-01-05', reason: 'Agreed before the system' };
+  const added = await add(body);
+  assert.equal(added.status, 'Approved'); assert.equal(added.employee_id, 'employee-2');
+  assert.equal(f.documents.get('hr_v2_leaveBalances/balance-2').used_days, before + 2);
+  assert.equal(f.documents.get('hr_v2_leaveBalances/balance-0').used_days, adminBalance.allocated_days);
+  assert.equal(f.documents.get('hr_v2_leaveRequests/' + added.id).status, 'Approved');
+  assert.ok(f.queries.filter(q => ['hr_v2_leaveBalances', 'hr_v2_leaveRequests'].includes(q.path)).every(q => q.filters.some(x => x.field === 'employee_id' && x.value === 'employee-2')));
+  // The employee's existing leave is loaded, so the same dates cannot be entered twice.
+  await assert.rejects(add(body), /overlap/);
+  await assert.rejects(add({ ...body, leave_type: 'Unpaid Leave' }), /overlap/);
+  assert.equal(f.documents.get('hr_v2_leaveBalances/balance-2').used_days, before + 2);
+});
+
+test('the employee a leave write is scoped to comes from the route or, for HR entries, the request body', () => {
+  assert.equal(leaveEmployeeIdFor('PATCH', '/employees/Emp_1-a/work-schedule/'), 'Emp_1-a');
+  assert.equal(leaveEmployeeIdFor('POST', '/admin/leave-requests', { employee_id: 'employee-2' }), 'employee-2');
+  assert.equal(leaveEmployeeIdFor('POST', '/Admin/Leave-Requests/', { employee_id: 'employee-2' }), 'employee-2');
+  for (const body of [undefined, null, {}, { employee_id: 7 }, { employee_id: '' }, { employee_id: 'a/b' }, { employee_id: ['employee-2'] }, { employee_id: 'x'.repeat(129) }])
+    assert.equal(leaveEmployeeIdFor('POST', '/admin/leave-requests', body), undefined);
+  assert.equal(leaveEmployeeIdFor('POST', '/leave-requests', { employee_id: 'employee-2' }), undefined);
+  assert.equal(leaveEmployeeIdFor('GET', '/employees/employee-2/work-schedule'), undefined);
 });
 
 test('known document metadata excludes large file contents from list and unrelated write reads', async () => {
