@@ -50,6 +50,22 @@ export function readPlanFor(method: string, pathname: string, token: string): Re
   };
 }
 
+/**
+ * Leave writes load one person's requests and balances, by default those of
+ * whoever is signed in. When HR acts on someone else, this names that person,
+ * so their rows are the ones checked and saved.
+ */
+export function leaveEmployeeIdFor(method: string, pathname: string, body?: unknown): string | undefined {
+  const route = pathname.replace(/\/+$/, '');
+  const schedule = method === 'PATCH' ? /^\/employees\/([a-z0-9_-]+)\/work-schedule$/i.exec(route)?.[1] : undefined;
+  if (schedule) return schedule;
+  if (method === 'POST' && route.toLowerCase() === '/admin/leave-requests') {
+    const id = (body as { employee_id?: unknown } | null | undefined)?.employee_id;
+    if (typeof id === 'string' && /^[a-z0-9_-]{1,128}$/i.test(id)) return id;
+  }
+  return undefined;
+}
+
 // Reviewed business operations still acquire the metadata serialization barrier,
 // but do not need unrelated documents, onboarding or announcement collections.
 const LEAVE_TABLES = ['users', 'sessions', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'leaveAttachments', 'auditLogs', 'notifications'] as const;
