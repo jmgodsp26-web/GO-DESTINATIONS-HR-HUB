@@ -1,5 +1,5 @@
 import { useViewPreference } from '../../hooks/useViewPreference';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Calendar as CalendarIcon,
   Users,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { HolidayStaffingCoverage, UserProfile } from '../../types';
 import { HolidayDetailModal } from './HolidayDetailModal';
+import { useHolidayTeam } from '../../hooks/useHolidayTeam';
 import { formatHolidayDate, getCountryFlag } from '../../utils/countryUtils';
 
 interface HolidayStaffingCoverageWidgetProps {
@@ -98,9 +99,10 @@ export const HolidayStaffingCoverageWidget: React.FC<
     return groups;
   }, [filteredYearList]);
 
-  const selectedCoverage = coverageList?.find(
-    (c) => c.holiday?.id === selectedHolidayId
-  );
+  // The list carries counts only; the team for the opened holiday loads on its own.
+  const team = useHolidayTeam(selectedHolidayId);
+  const selectedCoverage = team.coverage;
+  useEffect(() => { if (team.error) setSelectedHolidayId(null); }, [team.error]);
 
   const handleRetry = async () => {
     setIsRetrying(true);
@@ -605,6 +607,7 @@ export const HolidayStaffingCoverageWidget: React.FC<
           allEmployees={allEmployees}
           onClose={() => setSelectedHolidayId(null)}
           onRefresh={() => {
+            team.reload();
             onRefresh();
           }}
         />

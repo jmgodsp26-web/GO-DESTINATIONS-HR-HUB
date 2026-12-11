@@ -219,6 +219,8 @@ export interface HolidayStaffingCoverage {
   pending_shifts: HolidayShiftRequest[];
   pending_leaves: { employee_id: string; employee_name: string; employee_email: string; department: string; avatar_url: string; job_title: string; is_pc: boolean; leave_request: LeaveRequest }[];
   all_employee_statuses: HolidayEmployeeStatus[];
+  /** Set on lists of holidays: counts only, with the people left out. Open one holiday for its team. */
+  summary_only?: boolean;
 }
 
 export interface AuditLog {
