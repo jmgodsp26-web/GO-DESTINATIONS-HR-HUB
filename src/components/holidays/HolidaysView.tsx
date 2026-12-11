@@ -95,6 +95,17 @@ export const HolidaysView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  // The list holds counts only, so an open team window reloads its own holiday.
+  const openTeamId = useRef<string | null>(null);
+  openTeamId.current = selectedCoverage?.holiday.id || null;
+  const reloadOpenTeam = useCallback(() => {
+    const id = openTeamId.current;
+    if (!id) return;
+    api.getHolidayCoverageById(id)
+      .then(loaded => setSelectedCoverage(current => current?.holiday.id === id ? loaded : current))
+      .catch(() => setSelectedCoverage(current => current?.holiday.id === id ? null : current));
+  }, []);
+
   const loadData = useCallback(async () => {
     const generation = ++loadGeneration.current;
     setIsLoading(true); setLoadError('');
@@ -110,7 +121,7 @@ export const HolidaysView: React.FC = () => {
       setCoverageList(covRes);
       setEmployees(empRes);
 
-      setSelectedCoverage(current => current ? covRes.find(c => c.holiday.id === current.holiday.id) || null : null);
+      reloadOpenTeam();
       setHasLoaded(true);
     } catch (err: any) {
       if (generation !== loadGeneration.current) return;
@@ -121,7 +132,7 @@ export const HolidaysView: React.FC = () => {
     } finally {
       if (generation === loadGeneration.current) setIsLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, reloadOpenTeam]);
 
   // A confirmed holiday write already returns the saved row. Refresh staffing
   // separately instead of reloading holidays and the entire employee directory.
@@ -132,19 +143,19 @@ export const HolidaysView: React.FC = () => {
       const coverage = await api.getAllHolidayCoverage(isAdmin ? undefined : { view: 'personal' });
       if (generation !== loadGeneration.current) return;
       setCoverageList(coverage);
-      setSelectedCoverage(current => current ? coverage.find(c => c.holiday.id === current.holiday.id) || null : null);
+      reloadOpenTeam();
     } catch {
       if (generation !== loadGeneration.current) return;
       setLoadError('Your change was saved, but staffing information could not refresh. Please refresh before reviewing coverage.');
     } finally { if (generation === loadGeneration.current) setIsLoading(false); }
-  }, [isAdmin]);
+  }, [isAdmin, reloadOpenTeam]);
 
   // Team details are preloaded for today's and upcoming holidays; any other holiday loads on demand.
   const openTeam = async (holidayId: string, preloaded?: HolidayStaffingCoverage) => {
-    if (preloaded) return setSelectedCoverage(preloaded);
+    if (preloaded && !preloaded.summary_only) return setSelectedCoverage(preloaded);
     try {
       const loaded = await api.getHolidayCoverageById(holidayId);
-      setCoverageList(list => [...list.filter(c => c.holiday.id !== holidayId), loaded]);
+      setCoverageList(list => list.some(c => c.holiday.id === holidayId) ? list : [...list, { ...loaded, working_shifts: [], on_leave_records: [], pending_shifts: [], pending_leaves: [], all_employee_statuses: [], summary_only: true }]);
       setSelectedCoverage(loaded);
     } catch (err: any) {
       showToast({ type: 'error', title: 'Could not open the team', message: err?.message || 'Please try again.' });

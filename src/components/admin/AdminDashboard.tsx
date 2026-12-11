@@ -5,6 +5,7 @@ import { AnnouncementNote } from '../announcements/AnnouncementsView';
 import { PageHeading, Reveal, SectionCard, StatCard } from '../common/WorkspaceUI';
 import { GoBuddyArt } from '../common/GoBuddy';
 import { HolidayDetailModal } from './HolidayDetailModal';
+import { useHolidayTeam } from '../../hooks/useHolidayTeam';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -57,6 +58,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
   const [isAssigningShift, setIsAssigningShift] = useState(false);
   const [plannerOpen, setPlannerOpen] = useViewPreference<boolean>('dashboard:coverage-planner', false);
   const [teamHolidayId, setTeamHolidayId] = useState<string | null>(null);
+  // The coverage list carries counts only; the opened holiday's team loads on its own.
+  const team = useHolidayTeam(teamHolidayId);
+  useEffect(() => { if (team.error) setTeamHolidayId(null); }, [team.error]);
 
   const loadData = useCallback(() => {
     const dashboard = api.getAdministrationDashboard();
@@ -157,7 +161,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
   };
 
 
-  const refresh = () => { api.invalidateReadCache(); loadData(); };
+  const refresh = () => { api.invalidateReadCache(); loadData(); team.reload(); };
   const openScheduleShift = (holidayId?: string) => {
     setAssignShiftForm({
       employee_id: employees[0]?.id || '',
@@ -171,7 +175,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
   const nextCoverage = [...holidayCoverages]
     .filter(item => item?.holiday && item.holiday.is_active !== false && item.holiday.date >= todayStr)
     .sort((x, y) => x.holiday.date.localeCompare(y.holiday.date));
-  const teamCoverage = holidayCoverages.find(item => item.holiday?.id === teamHolidayId);
+  const teamCoverage = team.coverage;
   const departments = Object.entries(deptMap).sort(([nameA, x], [nameB, y]) => y.onLeave - x.onLeave || nameA.localeCompare(nameB));
   const initials = (name?: string) => name?.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'HR';
 

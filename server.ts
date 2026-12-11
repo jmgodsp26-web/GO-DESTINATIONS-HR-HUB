@@ -1,6 +1,6 @@
 import { AnnouncementError } from './server/announcements.js';
 import { OnboardingError } from './server/onboarding.js';
-import { visibleCoverage } from './server/coverage.js';
+import { coverageSummary, visibleCoverage } from './server/coverage.js';
 import { decodeUpload } from './server/files.js';
 import { PolicyError, policyFiles } from './server/policy-files.js';
 import { MAX_POLICY_BYTES } from './src/utils/policies.js';
@@ -732,9 +732,8 @@ apiRouter.get('/api/holiday-coverage', authMiddleware, (req: AuthenticatedReques
       country: country as string,
       is_active: true,
     });
-    const viewer = req.query.view === 'personal' ? { ...req.user!, role: 'employee' as const } : req.user!;
-    const coverages = holidays.map((h) => visibleCoverage(db.getHolidayStaffingCoverage(h.id), viewer));
-    res.json(coverages);
+    // Counts only. The team behind one holiday comes from /api/holiday-coverage/:id.
+    res.json(holidays.map((h) => coverageSummary(db.getHolidayStaffingCoverage(h.id))));
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }

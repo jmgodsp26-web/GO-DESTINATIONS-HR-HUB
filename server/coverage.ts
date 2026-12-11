@@ -1,4 +1,12 @@
 import type { HolidayStaffingCoverage, UserProfile } from '../src/types.js';
+/**
+ * The counts for one holiday without the people behind them. Lists of holidays
+ * send this: a full roster repeats every employee (photo included) per holiday,
+ * which grows past what one response may carry.
+ */
+export function coverageSummary(coverage: HolidayStaffingCoverage): HolidayStaffingCoverage {
+  return { ...coverage, working_shifts: [], on_leave_records: [], pending_shifts: [], pending_leaves: [], all_employee_statuses: [], summary_only: true };
+}
 // Staffing visibility is separate from confidential leave and review details.
 export function visibleCoverage(coverage: HolidayStaffingCoverage, user: UserProfile): HolidayStaffingCoverage {
   if (user.role === 'admin') return coverage;

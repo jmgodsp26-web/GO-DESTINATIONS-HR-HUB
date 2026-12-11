@@ -165,6 +165,23 @@ try{
    assert.equal((await call(`/api/leave-requests/${added.data.id}/cancel`,'PATCH',{reason:'Synthetic clean-up'},admin)).status,200);
    assert.equal(await vacation(),before);
  });
+ await check('holiday list coverage carries counts only; one holiday carries its team',async()=>{
+   const photo='data:image/jpeg;base64,'+Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]),Buffer.alloc(4000,7)]).toString('base64');
+   assert.equal((await call('/api/employees/photos/import','POST',{updates:[{employee_id:employee.id,avatar_url:photo}]},admin)).status,200);
+   for(const [cookie,query] of [[admin,'?upcoming_only=false'],[employee.cookie,'?upcoming_only=false&view=personal']]){
+     const list=await call('/api/holiday-coverage'+query,'GET',undefined,cookie);assert.equal(list.status,200);assert.ok(list.data.length>0);
+     for(const item of list.data){
+       assert.equal(item.summary_only,true);assert.equal(typeof item.total_employees,'number');assert.equal(typeof item.pcs_required,'number');
+       for(const key of ['working_shifts','on_leave_records','pending_shifts','pending_leaves','all_employee_statuses'])assert.deepEqual(item[key],[]);
+     }
+     assert.equal(JSON.stringify(list.data).includes('data:image'),false);
+   }
+   const one=await call('/api/holiday-coverage/'+holiday.data.id,'GET',undefined,admin);assert.equal(one.status,200);
+   assert.equal(one.data.summary_only,undefined);assert.equal(one.data.all_employee_statuses.length,one.data.total_employees);
+   assert.ok(one.data.on_leave_records.some(r=>r.employee_id===other.id));
+   const summary=(await call('/api/holiday-coverage?upcoming_only=false','GET',undefined,admin)).data.find(c=>c.holiday.id===holiday.data.id);
+   assert.equal(summary.leave_count,one.data.leave_count);assert.equal(summary.total_employees,one.data.total_employees);
+ });
  await check('calendar redacts others medical reason',async()=>{const r=await call('/api/calendar','GET',undefined,employee.cookie);assert.equal(JSON.stringify(r.data).includes('SYNTHETIC_PRIVATE_MEDICAL_REASON'),false);});
  await check('admin personal calendar and holiday coverage use employee privacy while admin view stays available',async()=>{
    for(const route of ['/api/calendar?view=personal','/api/holiday-coverage?upcoming_only=false&view=personal','/api/holiday-coverage/'+holiday.data.id+'?view=personal']){
@@ -199,5 +216,5 @@ try{
  });
  await check('bodyless logout works and invalidates session',async()=>{assert.equal((await call('/api/auth/logout','POST',undefined,employee.cookie)).status,200);assert.equal((await call('/api/auth/me','GET',undefined,employee.cookie)).status,401);});
 }finally{const exited=new Promise(r=>child.once('exit',r));child.kill();await exited;await rm(dir,{recursive:true,force:true});}
-assert.equal(results.length,28);
+assert.equal(results.length,29);
 });
