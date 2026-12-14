@@ -4,6 +4,7 @@ import { useNavigation } from '../../context/NavigationContext';
 import { LoadError, RefreshStatus } from '../common/LoadFeedback';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import { LeaveBalanceGrid, PageHeading } from '../common/WorkspaceUI';
+import { employeeBalances } from '../../utils/leaveVisibility';
 import { formatDateRange, formatDayCount, formatStamp } from '../../utils/brandDisplay';
 import { motion } from 'motion/react';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -147,7 +148,7 @@ export const LeaveHistory: React.FC = () => {
         ))}
       </div>
       {/* Balance cards: the same ring cards as the dashboard */}
-      {balances.length > 0 && <LeaveBalanceGrid balances={balances} />}
+      {employeeBalances(balances).length > 0 && <LeaveBalanceGrid balances={employeeBalances(balances)} />}
 
       {/* Main Card with View Switcher */}
       <div className="go-surface bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">

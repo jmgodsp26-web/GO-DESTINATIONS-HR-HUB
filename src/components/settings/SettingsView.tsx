@@ -202,8 +202,8 @@ export const SettingsView: React.FC = () => {
             <h2 className="text-sm font-bold text-slate-900">Leave Allowances &amp; Rules</h2>{!isAdmin && <span className="go-chip go-settings-tag">Set by HR</span>}
           </div>
 
-          <p className="mb-4 text-sm text-slate-600">Philippines employees start with 0 days of Sick, Emergency and Medical Leave. Vacation Leave follows the default below. Other countries keep the company defaults. These defaults apply to new accounts; existing balances are not changed.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <p className="mb-4 text-sm text-slate-600">Emergency and Medical Leave start at 0 for everyone; HR assigns days case by case from the Employees page. Philippines employees also start with 0 days of Sick Leave. These defaults apply to new accounts; existing balances are not changed.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100">
               <label className="block font-semibold text-slate-800 mb-1">Vacation Leave Default</label>
               <div className="flex items-center space-x-2">
@@ -242,24 +242,6 @@ export const SettingsView: React.FC = () => {
               <p className="text-[12px] text-slate-400 mt-2">Sick leave allowance for new employees outside the Philippines.</p>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100">
-              <label className="block font-semibold text-slate-800 mb-1">Emergency Leave Default</label>
-              <div className="flex items-center space-x-2">
-                <input
-                  type="number"
-                  disabled={!isAdmin}
-                  min={0}
-                  max={60}
-                  value={settings.casual_leave_default}
-                  onChange={(e) =>
-                    setSettings({ ...settings, casual_leave_default: parseInt(e.target.value) || 0 })
-                  }
-                  className="w-24 rounded-xl border border-slate-200 px-3 py-2 bg-white text-slate-900 font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
-                />
-                <span className="text-slate-500 font-medium">days / year</span>
-              </div>
-              <p className="text-[12px] text-slate-400 mt-2">Emergency leave allowance for new employees outside the Philippines.</p>
-            </div>
           </div>
 
           <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">

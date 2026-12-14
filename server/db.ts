@@ -4,6 +4,7 @@ import { importErrors, importPreview, type ImportEmployee } from '../src/utils/e
 import { MAX_IMPORT_ROWS, PERSONAL_FIELDS, PERSONAL_FIELD_LABELS, type PersonalField } from '../src/utils/personalDetailsImport.js';
 import { IMPORTED_PHOTO_PATTERN, PHOTO_BATCH } from '../src/utils/photoImport.js';
 import { MAX_PROFILE_PHOTO_BYTES } from '../src/utils/profilePhoto.js';
+import { employeeCanRequest } from '../src/utils/leaveVisibility.js';
 import { AnnouncementError, announcementAudience, announcementVisible, validateAnnouncement, decodeAnnouncementImage, type AnnouncementImage } from './announcements.js';
 import { OnboardingService, type OnboardingState } from './onboarding.js';
 import type { Announcement, AnnouncementView, AnnouncementReceipt, AnnouncementReport } from '../src/types.js';
@@ -599,7 +600,8 @@ export class HRDatabase {
       id: 'bal-' + Math.random().toString(36).substring(2, 9),
       employee_id: newId,
       leave_type: 'Emergency Leave',
-      allocated_days: profile.country.trim().toLowerCase() === 'philippines' ? 0 : this.companySettings.casual_leave_default,
+      // Granted case by case: nobody starts with an allowance. HR assigns days when needed.
+      allocated_days: 0,
       used_days: 0,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -609,7 +611,7 @@ export class HRDatabase {
       id: 'bal-' + Math.random().toString(36).substring(2, 9),
       employee_id: newId,
       leave_type: 'Medical Leave',
-      allocated_days: profile.country.trim().toLowerCase() === 'philippines' ? 0 : 10,
+      allocated_days: 0,
       used_days: 0,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -1037,7 +1039,9 @@ export class HRDatabase {
       attachment_data?: string;
       expected_schedule_revision?: string | null;
       expected_workweek?: string;
-    }
+    },
+    /** Set when HR enters the leave for the employee; HR may use every leave type. */
+    enteredByHr = false
   ): LeaveRequest {
     if (!data.leave_type || !data.start_date || typeof data.reason !== 'string' || !data.reason.trim()) {
       throw new Error('Please fill in all required fields.');
@@ -1047,6 +1051,10 @@ export class HRDatabase {
     const attachmentName = data.attachment_name?.slice(0, 200);
 
     if (!Object.hasOwn(LEAVE_TYPE_CONFIGS, data.leave_type)) throw new Error('Select a valid leave type.');
+    // Emergency, medical and unpaid leave are granted case by case: an employee can
+    // request them only once HR has assigned days, and unpaid leave is entered by HR.
+    if (!enteredByHr && !employeeCanRequest(data.leave_type, this.leaveBalances.filter(b => b.employee_id === user.id)))
+      throw new Error(`${data.leave_type} is arranged with HR case by case. Please contact HR to request it.`);
     if (data.is_half_day !== undefined && typeof data.is_half_day !== 'boolean') throw new Error('Invalid half-day selection.');
     if (data.is_half_day && data.half_day_period !== undefined && !['morning', 'afternoon'].includes(data.half_day_period)) throw new Error('Choose morning or afternoon.');
     if (data.attachment_data) decodeUpload(data.attachment_data);
@@ -1290,7 +1298,7 @@ export class HRDatabase {
     const request = this.submitLeaveRequest(employee, {
       leave_type: data.leave_type, start_date: data.start_date, end_date: data.end_date || data.start_date, reason: data.reason,
       is_half_day: data.is_half_day, half_day_period: data.half_day_period,
-    });
+    }, true);
     // HR entered it, so nobody needs a "new request to review" alert.
     this.notifications = this.notifications.filter(n => !(n.type === 'new_request' && n.request_id === request.id));
     try {

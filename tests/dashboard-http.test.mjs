@@ -19,6 +19,7 @@ test('dashboard HTTP: role boundaries, own records, current balances, file priva
   db.addHoliday({ name: 'Synthetic PH holiday', date: '2030-01-01', country: 'Philippines' }, admin);
   db.addHoliday({ name: 'Synthetic CA holiday', date: '2030-01-02', country: 'Canada' }, admin);
   const ownerLeave = db.submitLeaveRequest(owner, { leave_type: 'Vacation Leave', start_date: '2027-02-01', end_date: '2027-02-01', reason: 'Owner test' });
+  db.adjustLeaveBalance(other.id, 'Medical Leave', 10, admin);
   db.submitLeaveRequest(other, { leave_type: 'Medical Leave', start_date: '2027-02-02', end_date: '2027-02-02', reason: 'PRIVATE_OTHER_MEDICAL_REASON' });
   db.submitLeaveRequest(admin, { leave_type: 'Vacation Leave', start_date: '2027-02-03', end_date: '2027-02-03', reason: 'Admin personal test' });
   const doc = db.addEmployeeDocument({ employee_id: owner.id, name: 'test.txt', category: 'Other', file_size: '5 Bytes', uploaded_by_name: admin.full_name, file_data: 'data:text/plain;base64,aGVsbG8=' });

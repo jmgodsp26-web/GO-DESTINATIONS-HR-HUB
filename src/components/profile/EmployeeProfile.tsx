@@ -1,6 +1,7 @@
 import { formatStamp } from '../../utils/brandDisplay';
 import { DocumentActions } from '../documents/DocumentActions';
 import { LeaveBalanceGrid } from '../common/WorkspaceUI';
+import { employeeBalances } from '../../utils/leaveVisibility';
 import './employee-profile.css';
 import { employeeCalendar } from '../../utils/employeeCalendar';
 import React, { useState, useEffect } from 'react';
@@ -110,7 +111,7 @@ export const EmployeeProfile: React.FC = () => {
         {isLoading ? <p role="status" className="go-profile-empty">Loading leave balances…</p> :
           balanceError ? <p role="alert" className="go-profile-empty">Could not load leave balances. Please refresh to try again.</p> :
           balances.length === 0 ? <p className="go-profile-empty">No leave allowances assigned yet. Contact HR for details.</p> :
-          <LeaveBalanceGrid balances={balances} />}
+          <LeaveBalanceGrid balances={employeeBalances(balances)} />}
       </section>
 
       {/* Employee Confidential Documents Section */}
