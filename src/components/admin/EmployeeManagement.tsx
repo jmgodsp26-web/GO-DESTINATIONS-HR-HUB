@@ -1220,6 +1220,11 @@ export const EmployeeManagement: React.FC = () => {
                     }
                     className="w-full text-xs rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500"
                   >
+                    {editingEmployee.department && !(OFFICIAL_DEPARTMENTS as readonly string[]).includes(editingEmployee.department) && (
+                      <option value={editingEmployee.department}>
+                        {editingEmployee.department} (not on the list)
+                      </option>
+                    )}
                     {OFFICIAL_DEPARTMENTS.map((dept) => (
                       <option key={dept} value={dept}>
                         {dept}
