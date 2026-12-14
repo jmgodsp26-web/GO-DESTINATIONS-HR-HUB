@@ -14,6 +14,7 @@ export const READ_TABLES = {
   '/settings': [],
   '/employees': ['leaveBalances'],
   '/leave-balances': ['leaveBalances'],
+  '/admin/case-by-case-allowances': ['leaveBalances', 'leaveRequests'],
   '/leave-transactions': ['leaveTransactions'],
   '/leave/transactions': ['leaveTransactions'],
   '/leave-requests': ['leaveRequests', 'holidays'],

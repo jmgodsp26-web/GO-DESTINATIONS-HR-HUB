@@ -6,6 +6,9 @@ import type { LeaveBalance } from '../types';
  */
 export const CASE_BY_CASE_LEAVE: readonly string[] = ['Emergency Leave', 'Medical Leave', 'Unpaid Leave'];
 
+/** The case-by-case types that carry an allowance HR can grant. */
+export const GRANTED_CASE_BY_CASE_LEAVE: readonly string[] = ['Emergency Leave', 'Medical Leave'];
+
 /** Unpaid leave has no allowance to grant, so only HR can enter it. */
 export const HR_ONLY_LEAVE = 'Unpaid Leave';
 
@@ -17,8 +20,9 @@ export function employeeBalances<T extends Pick<LeaveBalance, 'leave_type' | 'al
 }
 
 /** Whether an employee may choose this leave type when requesting time off. */
-export function employeeCanRequest(leaveType: string, balances: Pick<LeaveBalance, 'leave_type' | 'allocated_days'>[]): boolean {
+export function employeeCanRequest(leaveType: string, balances: Pick<LeaveBalance, 'leave_type' | 'allocated_days' | 'used_days'>[]): boolean {
   if (leaveType === HR_ONLY_LEAVE) return false;
   if (!caseByCase(leaveType)) return true;
-  return balances.some(b => b.leave_type === leaveType && b.allocated_days > 0);
+  // Only while granted days are still unused: once they are taken, it is a new case for HR.
+  return balances.some(b => b.leave_type === leaveType && b.allocated_days > b.used_days);
 }

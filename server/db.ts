@@ -4,7 +4,8 @@ import { importErrors, importPreview, type ImportEmployee } from '../src/utils/e
 import { MAX_IMPORT_ROWS, PERSONAL_FIELDS, PERSONAL_FIELD_LABELS, type PersonalField } from '../src/utils/personalDetailsImport.js';
 import { IMPORTED_PHOTO_PATTERN, PHOTO_BATCH } from '../src/utils/photoImport.js';
 import { MAX_PROFILE_PHOTO_BYTES } from '../src/utils/profilePhoto.js';
-import { employeeCanRequest } from '../src/utils/leaveVisibility.js';
+import { employeeCanRequest, GRANTED_CASE_BY_CASE_LEAVE } from '../src/utils/leaveVisibility.js';
+import type { CaseByCaseAllowances, CaseByCaseReset } from '../src/types.js';
 import { AnnouncementError, announcementAudience, announcementVisible, validateAnnouncement, decodeAnnouncementImage, type AnnouncementImage } from './announcements.js';
 import { OnboardingService, type OnboardingState } from './onboarding.js';
 import type { Announcement, AnnouncementView, AnnouncementReceipt, AnnouncementReport } from '../src/types.js';
@@ -892,6 +893,54 @@ export class HRDatabase {
       return empty;
     }
     return this.manualBalanceAdjustment(employeeId, leaveType, allocatedDays - (balance?.allocated_days || 0), 'Updated leave allocation', adminUser).balance;
+  }
+
+  /**
+   * Emergency and medical days employees can still use. These are granted case
+   * by case, so anything listed here is either an old default or a grant HR made.
+   */
+  public caseByCaseAllowances(adminUser: UserProfile): CaseByCaseAllowances {
+    if (adminUser.role !== 'admin') throw new Error('Administrator access required.');
+    const rows = this.leaveBalances
+      .filter(b => GRANTED_CASE_BY_CASE_LEAVE.includes(b.leave_type) && b.allocated_days > b.used_days)
+      .flatMap(b => {
+        const employee = this.getProfile(b.employee_id);
+        return employee ? [{ balance_id: b.id, employee_id: b.employee_id, employee_name: employee.full_name,
+          leave_type: b.leave_type, allocated_days: b.allocated_days, used_days: b.used_days }] : [];
+      })
+      .sort((a, b) => a.employee_name.localeCompare(b.employee_name) || a.leave_type.localeCompare(b.leave_type));
+    const pending_requests = this.leaveRequests.filter(r => r.status === 'Pending' && GRANTED_CASE_BY_CASE_LEAVE.includes(r.leave_type)).length;
+    return { rows, pending_requests };
+  }
+
+  /**
+   * Removes every unused emergency and medical day, for all employees at once.
+   * Days already taken stay on record, so each balance ends with 0 days left.
+   * `expectedBalances` is the number HR was shown; a mismatch means the list changed.
+   */
+  public resetCaseByCaseAllowances(adminUser: UserProfile, expectedBalances: number): CaseByCaseReset {
+    const { rows } = this.caseByCaseAllowances(adminUser);
+    if (expectedBalances !== rows.length) throw new Error('The list of balances has changed. Close this window and open it again before resetting.');
+    if (!rows.length) return { balances: 0, employees: 0, days: 0 };
+    const now = new Date().toISOString();
+    let days = 0;
+    for (const row of rows) {
+      const balance = this.leaveBalances.find(b => b.id === row.balance_id)!;
+      const removed = balance.allocated_days - balance.used_days;
+      balance.allocated_days = balance.used_days;
+      balance.updated_at = now;
+      days += removed;
+      this.leaveTransactions.unshift({ id: crypto.randomUUID(), employee_id: row.employee_id, employee_name: row.employee_name,
+        leave_type: row.leave_type, amount: -removed, balance_after: 0,
+        transaction_type: 'admin_adjustment', reference_type: 'admin_adjustment',
+        description: `${row.leave_type} is now granted case by case: unused allowance removed by ${adminUser.full_name} (-${removed} days).`,
+        performed_by_id: adminUser.id, performed_by_name: adminUser.full_name, created_at: now });
+    }
+    const employees = new Set(rows.map(r => r.employee_id)).size;
+    this.logAudit({ action: 'Emergency and medical allowances reset', user_id: adminUser.id, user_name: adminUser.full_name,
+      user_role: adminUser.role, target_type: 'leave_balance', target_id: 'case-by-case-leave',
+      details: `Set unused Emergency and Medical Leave to 0 for ${employees} employee(s): ${rows.length} balance(s), ${days} day(s) removed. Days already taken were kept on record.` });
+    return { balances: rows.length, employees, days };
   }
 
   public recordHistoricalLeaveUsage(employeeId: string, leaveType: LeaveType, allocatedDays: number,

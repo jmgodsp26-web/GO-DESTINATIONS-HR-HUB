@@ -36,6 +36,9 @@ test('an employee can request case-by-case leave only with an allowance, and nev
   assert.equal(employeeCanRequest('Unpaid Leave', none), false);
   assert.equal(employeeCanRequest('Medical Leave', [row('Medical Leave', 5)]), true);
   assert.equal(employeeCanRequest('Unpaid Leave', [row('Unpaid Leave', 5)]), false);
+  // Granted days that are all taken: the next request is a new case for HR.
+  assert.equal(employeeCanRequest('Medical Leave', [row('Medical Leave', 5, 5)]), false);
+  assert.equal(employeeCanRequest('Medical Leave', [row('Medical Leave', 5, 4.5)]), true);
 });
 
 scenario('new employees in any country start with 0 emergency and 0 medical leave', d => {
@@ -71,6 +74,53 @@ scenario('HR can still add medical leave for an employee after assigning the day
   const added = d.addLeaveForEmployee(employee.id, leave({ leave_type: 'Medical Leave' }), admin);
   assert.equal(added.status, 'Approved');
   assert.equal(d.getLeaveBalances(employee.id).find(b => b.leave_type === 'Medical Leave').used_days, 1);
+});
+
+const emergency = (d, id) => d.getLeaveBalances(id).find(b => b.leave_type === 'Emergency Leave');
+const medical = (d, id) => d.getLeaveBalances(id).find(b => b.leave_type === 'Medical Leave');
+// Employees created under the old defaults (Emergency 5, Medical 10), one of whom has taken a day.
+function oldDefaults(d) {
+  const second = d.createEmployee({ full_name: 'Synthetic Second Employee', email: 'case-second@example.test', country: 'Canada' }, admin);
+  for (const id of [employee.id, second.id]) { d.adjustLeaveBalance(id, 'Emergency Leave', 5, admin); d.adjustLeaveBalance(id, 'Medical Leave', 10, admin); }
+  d.addLeaveForEmployee(employee.id, leave({ leave_type: 'Emergency Leave' }), admin);
+  d.submitLeaveRequest(second, leave({ leave_type: 'Medical Leave' }));
+  return second;
+}
+
+scenario('HR sees which employees still hold unused emergency or medical days', d => {
+  assert.deepEqual(d.caseByCaseAllowances(admin), { rows: [], pending_requests: 0 });
+  const second = oldDefaults(d);
+  const { rows, pending_requests } = d.caseByCaseAllowances(admin);
+  assert.equal(rows.length, 4);
+  assert.equal(pending_requests, 1);
+  assert.deepEqual(rows.map(r => [r.employee_id, r.leave_type, r.allocated_days, r.used_days]), [
+    [employee.id, 'Emergency Leave', 5, 1], [employee.id, 'Medical Leave', 10, 0],
+    [second.id, 'Emergency Leave', 5, 0], [second.id, 'Medical Leave', 10, 0]]);
+  assert.throws(() => d.caseByCaseAllowances(employee), /Administrator access required/);
+});
+
+scenario('one reset leaves every employee with 0 emergency and medical days, keeping days already taken', d => {
+  const second = oldDefaults(d);
+  const vacation = id => d.getLeaveBalances(id).find(b => b.leave_type === 'Vacation Leave').allocated_days;
+  const vacationBefore = [vacation(employee.id), vacation(second.id)];
+  assert.throws(() => d.resetCaseByCaseAllowances(employee, 4), /Administrator access required/);
+  assert.throws(() => d.resetCaseByCaseAllowances(admin, 3), /list of balances has changed/);
+  assert.equal(emergency(d, second.id).allocated_days, 5);
+  assert.deepEqual(d.resetCaseByCaseAllowances(admin, 4), { balances: 4, employees: 2, days: 4 + 10 + 5 + 10 });
+  for (const id of [employee.id, second.id]) for (const b of [emergency(d, id), medical(d, id)]) assert.equal(b.allocated_days - b.used_days, 0);
+  // The day already taken stays on record; nothing else is touched.
+  assert.deepEqual([emergency(d, employee.id).allocated_days, emergency(d, employee.id).used_days], [1, 1]);
+  assert.equal(emergency(d, second.id).allocated_days, 0);
+  assert.deepEqual([vacation(employee.id), vacation(second.id)], vacationBefore);
+  const ledger = d.getLeaveTransactions(second.id).filter(t => /granted case by case/.test(t.description));
+  assert.deepEqual(ledger.map(t => [t.leave_type, t.amount, t.balance_after]).sort(), [['Emergency Leave', -5, 0], ['Medical Leave', -10, 0]]);
+  assert.equal(d.getAuditLogs().filter(l => l.action === 'Emergency and medical allowances reset').length, 1);
+  // Afterwards employees can no longer request these types, and there is nothing left to reset.
+  assert.throws(() => d.submitLeaveRequest(second, leave({ leave_type: 'Emergency Leave', start_date: '2026-11-12', end_date: '2026-11-12' })), /arranged with HR case by case/);
+  assert.throws(() => d.submitLeaveRequest(employee, leave({ leave_type: 'Emergency Leave', start_date: '2026-11-12', end_date: '2026-11-12' })), /arranged with HR case by case/);
+  assert.deepEqual(d.caseByCaseAllowances(admin).rows, []);
+  assert.deepEqual(d.resetCaseByCaseAllowances(admin, 0), { balances: 0, employees: 0, days: 0 });
+  assert.equal(d.getAuditLogs().filter(l => l.action === 'Emergency and medical allowances reset').length, 1);
 });
 
 test('employee screens use the shared rule; HR screens keep every leave type', () => {
