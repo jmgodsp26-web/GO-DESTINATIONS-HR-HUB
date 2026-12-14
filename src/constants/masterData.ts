@@ -22,7 +22,8 @@ export type DepartmentName =
   | 'Audit'
   | 'Admin & Support'
   | 'WRW'
-  | 'HR';
+  | 'HR'
+  | 'Business Research';
 
 export interface DepartmentItem {
   id: string;
@@ -35,7 +36,7 @@ export interface DepartmentItem {
 }
 
 /**
- * Official Company Departments (14 Total)
+ * Official Company Departments (15 Total)
  * Strictly enforced across employee profiles, directories, filters, and reports.
  */
 export const OFFICIAL_DEPARTMENTS: readonly DepartmentName[] = [
@@ -53,6 +54,7 @@ export const OFFICIAL_DEPARTMENTS: readonly DepartmentName[] = [
   'Admin & Support',
   'WRW',
   'HR',
+  'Business Research',
 ] as const;
 
 export const DEPARTMENT_MASTER_DATA: DepartmentItem[] = [
@@ -147,6 +149,13 @@ export const DEPARTMENT_MASTER_DATA: DepartmentItem[] = [
     code: 'WRW',
     is_active: true,
     description: 'Workplace resources, wellbeing programs, and workforce facilities management.',
+  },
+  {
+    id: 'dept-15',
+    name: 'Business Research',
+    code: 'BR',
+    is_active: true,
+    description: 'Market and business research, including hospitality research.',
   },
 ];
 
