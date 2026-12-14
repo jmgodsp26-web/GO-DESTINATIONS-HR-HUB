@@ -20,6 +20,7 @@ import {
   isPaidLeaveType,
 } from '../../constants/masterData';
 import { api } from '../../services/api';
+import { employeeCanRequest } from '../../utils/leaveVisibility';
 import {
   LoaderCircle,
   Calendar,
@@ -231,7 +232,7 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
                 onChange={(e) => setLeaveType(e.target.value as LeaveType)}
                 className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               >
-                {[...LEAVE_TYPE_MASTER_DATA, LEAVE_TYPE_CONFIGS['Holiday Shift Credit']].map((lt) => {
+                {[...LEAVE_TYPE_MASTER_DATA, LEAVE_TYPE_CONFIGS['Holiday Shift Credit']].filter(lt => employeeCanRequest(lt.name, balances)).map((lt) => {
                   const bal = balances.find((b) => b.leave_type === lt.name);
                   const rem = bal ? bal.allocated_days - bal.used_days : null;
                   return (
@@ -477,7 +478,7 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
                           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
                           <span>
                             Requested time off exceeds your available quota by{' '}
-                            <strong>{formatDayCount(Math.abs(projectedRemaining!))}</strong>. Please reduce the date range or select Unpaid Leave.
+                            <strong>{formatDayCount(Math.abs(projectedRemaining!))}</strong>. Please reduce the date range, or ask HR about unpaid leave.
                           </span>
                         </div>
                       )}

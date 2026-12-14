@@ -6,6 +6,8 @@ import type { OnboardingAssignmentInput, OnboardingPlanView, OnboardingSummary, 
 import {
   UserProfile,
   LeaveBalance,
+  CaseByCaseAllowances,
+  CaseByCaseReset,
   LeaveRequest,
   LeaveTransaction,
   Holiday,
@@ -251,6 +253,14 @@ export const api = {
   },
 
   /** HR enters leave agreed outside the system; it is saved as approved. */
+  async getCaseByCaseAllowances(): Promise<CaseByCaseAllowances> {
+    return request<CaseByCaseAllowances>('/api/admin/case-by-case-allowances');
+  },
+
+  async resetCaseByCaseAllowances(expected_balances: number): Promise<CaseByCaseReset> {
+    return request<CaseByCaseReset>('/api/admin/case-by-case-allowances/reset', { method: 'POST', body: JSON.stringify({ expected_balances }) });
+  },
+
   async addLeaveForEmployee(data: {
     employee_id: string; leave_type: LeaveType; start_date: string; end_date: string; reason: string;
     is_half_day?: boolean; half_day_period?: HalfDayPeriod;

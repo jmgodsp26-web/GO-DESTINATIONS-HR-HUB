@@ -217,6 +217,27 @@ test('HR adding leave for an employee checks and saves that employee’s rows, n
   assert.equal(f.documents.get('hr_v2_leaveBalances/balance-2').used_days, before + 2);
 });
 
+test('resetting emergency and medical days reaches every employee in the real adapter, not only the administrator', async () => {
+  const f = fixture(); f.documents.get('hr_v2_users/employee-0').profile.role = 'admin';
+  for (let i = 0; i < 3; i++) f.documents.set(`hr_v2_leaveBalances/emergency-${i}`, { ...f.documents.get(`hr_v2_leaveBalances/balance-${i}`), id: `emergency-${i}`, leave_type: 'Emergency Leave', allocated_days: 5, used_days: i === 2 ? 2 : 0 });
+  const vacation = [0, 1, 2].map(i => structuredClone(f.documents.get(`hr_v2_leaveBalances/balance-${i}`)));
+  // The reset route has no reduced table set, so the server passes no write tables or employee scope.
+  assert.equal(writeTablesFor('POST', '/admin/case-by-case-allowances/reset'), undefined);
+  const options = { authSessionId: hash('synthetic-session-0') };
+  const listed = await transactFirestore(f.firestore, async db => ({ result: db.caseByCaseAllowances(db.getUserByToken('synthetic-session-0')), commit: false }),
+    { ...options, readPlan: readPlanFor('GET', '/admin/case-by-case-allowances', 'synthetic-session-0') });
+  assert.deepEqual(listed.rows.map(r => r.employee_id).sort(), ['employee-0', 'employee-1', 'employee-2']);
+  const done = await transactFirestore(f.firestore, async db => ({ result: db.resetCaseByCaseAllowances(db.getUserByToken('synthetic-session-0'), listed.rows.length), commit: true }), options);
+  assert.deepEqual(done, { balances: 3, employees: 3, days: 13 });
+  for (let i = 0; i < 3; i++) {
+    const row = f.documents.get(`hr_v2_leaveBalances/emergency-${i}`);
+    assert.equal(row.allocated_days - row.used_days, 0);
+    assert.equal(row.used_days, i === 2 ? 2 : 0);
+    assert.deepEqual(f.documents.get(`hr_v2_leaveBalances/balance-${i}`), vacation[i]);
+  }
+  assert.equal([...f.documents.keys()].filter(p => p.startsWith('hr_v2_leaveTransactions/')).length, 3);
+});
+
 test('the employee a leave write is scoped to comes from the route or, for HR entries, the request body', () => {
   assert.equal(leaveEmployeeIdFor('PATCH', '/employees/Emp_1-a/work-schedule/'), 'Emp_1-a');
   assert.equal(leaveEmployeeIdFor('POST', '/admin/leave-requests', { employee_id: 'employee-2' }), 'employee-2');

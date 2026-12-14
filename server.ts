@@ -592,6 +592,20 @@ apiRouter.delete('/api/employees/:id', adminOnlyMiddleware, async (req: Authenti
   }
 });
 
+// Emergency and medical leave are granted case by case. HR can see which
+// employees still hold unused days and remove them all in one step.
+apiRouter.get('/api/admin/case-by-case-allowances', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  try { res.json(db.caseByCaseAllowances(req.user!)); }
+  catch (error: any) { res.status(400).json({ error: error.message || 'Could not load allowances.' }); }
+});
+apiRouter.post('/api/admin/case-by-case-allowances/reset', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const expected = req.body?.expected_balances;
+    if (!Number.isInteger(expected) || expected < 0) return res.status(400).json({ error: 'Open the list again before resetting.' });
+    res.json(db.resetCaseByCaseAllowances(req.user!, expected));
+  } catch (error: any) { res.status(400).json({ error: error.message || 'Could not reset allowances.' }); }
+});
+
 apiRouter.patch('/api/employees/:id/leave-balance', adminOnlyMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     const { leave_type, allocated_days } = req.body;

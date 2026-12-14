@@ -87,6 +87,22 @@ export interface UserProfile {
   updated_at: string;
 }
 
+/** An emergency or medical allowance an employee can still use. */
+export interface CaseByCaseAllowance {
+  balance_id: string;
+  employee_id: string;
+  employee_name: string;
+  leave_type: LeaveType;
+  allocated_days: number;
+  used_days: number;
+}
+export interface CaseByCaseAllowances {
+  rows: CaseByCaseAllowance[];
+  /** Pending requests for these leave types; they need days assigned before approval. */
+  pending_requests: number;
+}
+export interface CaseByCaseReset { balances: number; employees: number; days: number; }
+
 export interface LeaveBalance {
   id: string;
   employee_id: string;

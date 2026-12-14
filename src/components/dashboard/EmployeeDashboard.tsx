@@ -18,6 +18,7 @@ import { employeeCalendar } from '../../utils/employeeCalendar';
 import { getUpcomingHolidays } from '../../utils/countryUtils';
 import { downloadIcsFile } from '../../utils/calendar';
 import { api } from '../../services/api';
+import { CASE_BY_CASE_LEAVE } from '../../utils/leaveVisibility';
 import type { LeaveBalance, LeaveRequest, Holiday, EmployeeDocument, HolidayShiftRequest } from '../../types';
 
 
@@ -62,7 +63,8 @@ export const EmployeeDashboard: React.FC<{ onNavigateTab: (tab: string) => void 
   const assigned = (b?: LeaveBalance) => Boolean(b && b.allocated_days > 0);
   const otherAssigned = otherPaid.filter(assigned);
   const other = balanceSummary(otherAssigned), combined = balanceSummary(paid);
-  const unassigned = leaveTypeList(paid.filter(b => !assigned(b) && b.leave_type !== 'Holiday Shift Credit'));
+  // Case-by-case leave (emergency, medical) is not expected to have an allowance, so it is not listed as missing.
+  const unassigned = leaveTypeList(paid.filter(b => !assigned(b) && b.leave_type !== 'Holiday Shift Credit' && !CASE_BY_CASE_LEAVE.includes(b.leave_type)));
   const balanceCards = [assigned(vacation), assigned(sick), otherAssigned.length > 0].filter(Boolean).length;
   const showCombined = balanceCards > 1;
   const role = [user.job_title, user.department].filter((part, index, all) => part && all.indexOf(part) === index).join(' · ');

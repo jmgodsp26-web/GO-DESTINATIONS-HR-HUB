@@ -480,6 +480,21 @@ input.font-mono::placeholder { font-family: 'Nunito', system-ui, sans-serif; let
 .go-note-error { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #9F1239; }
 
 /* HR adds leave for an employee. */
+/* HR sets leftover emergency and medical days to 0 */
+.go-case-reset { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 0 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--go-tile); font-size: 14px; color: var(--go-text-soft); }
+.go-case-reset > div { flex: 1 1 320px; min-width: 0; }
+.go-case-reset strong { display: block; color: var(--go-navy); }
+.go-case-reset p { margin: 4px 0 0; }
+.go-case-reset.is-clear { justify-content: flex-start; gap: 8px; font-weight: 600; }
+.go-case-reset-dialog { display: grid; gap: 14px; }
+.go-case-reset-dialog p { margin: 0; }
+.go-case-reset-list { display: grid; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; list-style: none; border: 1.5px solid var(--go-line); border-radius: 14px; }
+.go-case-reset-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 14px; font-size: 14px; }
+.go-case-reset-list li + li { border-top: 1px solid var(--go-line); }
+.go-case-reset-list li > span:first-child strong { margin-right: 10px; color: var(--go-navy); }
+.go-case-reset-list li > span:last-child { font-weight: 700; color: var(--go-navy); white-space: nowrap; }
+@media (max-width: 560px) { .go-case-reset .go-button { flex: 1 1 100%; } .go-case-reset-list li > span:last-child { white-space: normal; } }
+
 .go-add-leave { display: grid; gap: 18px; }
 .go-add-leave-intro { margin: 0; font-size: 14px; line-height: 1.55; color: var(--go-text-soft); }
 .go-add-leave-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 0; padding: 0; border: 0; min-width: 0; }

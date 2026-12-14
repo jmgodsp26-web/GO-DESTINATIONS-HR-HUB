@@ -165,6 +165,21 @@ try{
    assert.equal((await call(`/api/leave-requests/${added.data.id}/cancel`,'PATCH',{reason:'Synthetic clean-up'},admin)).status,200);
    assert.equal(await vacation(),before);
  });
+ await check('HR resets leftover emergency and medical days for everyone over HTTP',async()=>{
+   const path='/api/admin/case-by-case-allowances';
+   assert.equal((await call(`/api/employees/${other.id}/leave-balance`,'PATCH',{leave_type:'Emergency Leave',allocated_days:4},admin)).status,200);
+   assert.equal((await call(path,'GET',undefined,employee.cookie)).status,403);
+   assert.equal((await call(path)).status,401);
+   assert.equal((await call(path+'/reset','POST',{expected_balances:1},employee.cookie)).status,403);
+   const listed=await call(path,'GET',undefined,admin);assert.equal(listed.status,200);
+   const mine=listed.data.rows.find(r=>r.employee_id===other.id&&r.leave_type==='Emergency Leave');assert.equal(mine.allocated_days-mine.used_days,4);
+   assert.equal((await call(path+'/reset','POST',{},admin)).status,400);
+   assert.equal((await call(path+'/reset','POST',{expected_balances:listed.data.rows.length+1},admin)).status,400);
+   const reset=await call(path+'/reset','POST',{expected_balances:listed.data.rows.length},admin);assert.equal(reset.status,200);assert.equal(reset.data.balances,listed.data.rows.length);
+   const after=(await call('/api/leave-balances','GET',undefined,other.cookie)).data.find(b=>b.leave_type==='Emergency Leave');assert.equal(after.allocated_days-after.used_days,0);
+   assert.deepEqual((await call(path,'GET',undefined,admin)).data.rows,[]);
+   const refused=await call('/api/leave-requests','POST',request('2027-03-08',{leave_type:'Emergency Leave'}),other.cookie);assert.equal(refused.status,400);assert.match(refused.data.error,/arranged with HR case by case/);
+ });
  await check('holiday list coverage carries counts only; one holiday carries its team',async()=>{
    const photo='data:image/jpeg;base64,'+Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]),Buffer.alloc(4000,7)]).toString('base64');
    assert.equal((await call('/api/employees/photos/import','POST',{updates:[{employee_id:employee.id,avatar_url:photo}]},admin)).status,200);
@@ -216,5 +231,5 @@ try{
  });
  await check('bodyless logout works and invalidates session',async()=>{assert.equal((await call('/api/auth/logout','POST',undefined,employee.cookie)).status,200);assert.equal((await call('/api/auth/me','GET',undefined,employee.cookie)).status,401);});
 }finally{const exited=new Promise(r=>child.once('exit',r));child.kill();await exited;await rm(dir,{recursive:true,force:true});}
-assert.equal(results.length,29);
+assert.equal(results.length,30);
 });
