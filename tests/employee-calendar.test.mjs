@@ -68,3 +68,17 @@ test('CSV separates country/calendar, escapes cells and omits private fields', (
 scenario('reject non-string calendar updates', db => {
   assert.throws(()=>db.updateEmployee(employee.id,{holiday_calendar:42},admin),/Invalid holiday/);
 });
+test('CSV includes remaining leave per type, blank when no allowance exists', () => {
+  const bal = (leave_type, allocated_days, used_days) => ({ id: leave_type, employee_id: 'x', leave_type, allocated_days, used_days, created_at: '', updated_at: '' });
+  const csv = employeeReportCsv([{ ...employee, leave_balances: [bal('Vacation Leave', 20, 3.5), bal('Sick Leave', 10, 0), bal('Emergency Leave', 0, 0), bal('Unpaid Leave', 0, 2), bal('Medical Leave', 2, 5)] }]);
+  const [head, row] = csv.replace('\uFEFF', '').split('\r\n').map(line => line.split(',').map(c => c.replace(/^"|"$/g, '')));
+  const cell = name => row[head.indexOf(name)];
+  assert.deepEqual(head.slice(-6), ['Vacation Leave Remaining', 'Sick Leave Remaining', 'Emergency Leave Remaining', 'Medical Leave Remaining', 'Holiday Shift Credit Remaining', 'Unpaid Leave Taken']);
+  assert.equal(cell('Vacation Leave Remaining'), '16.5');
+  assert.equal(cell('Sick Leave Remaining'), '10');
+  assert.equal(cell('Emergency Leave Remaining'), '0');
+  assert.equal(cell('Medical Leave Remaining'), '0');
+  assert.equal(cell('Holiday Shift Credit Remaining'), '0');
+  assert.equal(cell('Unpaid Leave Taken'), '2');
+  assert.ok(employeeReportCsv([employee]).split('\r\n')[1].endsWith('"","","","","0","0"'));
+});
