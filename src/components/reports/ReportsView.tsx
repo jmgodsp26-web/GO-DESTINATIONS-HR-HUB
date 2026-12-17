@@ -1,5 +1,6 @@
 import { easternDate } from '../../utils/easternTime';
-import { reportRange } from '../../utils/reportPeriod';
+import { reportRange, recentPayPeriods, payPeriodOf, rangeLabel } from '../../utils/reportPeriod';
+import { matchesCategory, daysInRange, datesInRange, overlapsRange, employeeLeaveSummaryCsv } from '../../utils/leaveReport';
 import { LoadError, RefreshStatus } from '../common/LoadFeedback';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import { PageHeading } from '../common/WorkspaceUI';
@@ -41,6 +42,15 @@ export const ReportsView: React.FC = () => {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [timeRange, setTimeRange] = useViewPreference<string>('reports/ReportsView.tsx:timeRange', 'ytd');
   const [departmentFilter, setDepartmentFilter] = useViewPreference<string>('reports/ReportsView.tsx:departmentFilter', 'All');
+  const [category, setCategory] = useViewPreference<string>('reports/ReportsView.tsx:category', 'all');
+  const today = easternDate();
+  const range = useMemo(() => reportRange(timeRange, today), [timeRange, today]);
+  const payPeriods = useMemo(() => recentPayPeriods(today, 6), [today]);
+  const isCustom = timeRange.startsWith('custom:');
+  const leaveTypeNames = useMemo(() => LEAVE_TYPE_MASTER_DATA.map(t => t.name as string), []);
+  const categoryTypes = useMemo(() => leaveTypeNames.filter(t => matchesCategory(t, category)), [leaveTypeNames, category]);
+  /** Leave days of a request inside the chosen period (requests crossing the edge are split). */
+  const inPeriod = useCallback((r: LeaveRequest) => daysInRange(r, range), [range]);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   const loadData = useCallback(async () => {
@@ -77,17 +87,14 @@ export const ReportsView: React.FC = () => {
     return OFFICIAL_DEPARTMENTS;
   }, []);
 
-  // Filter requests based on time range and department
+  // Requests with any leave day in the period, for the chosen department and category
   const filteredRequests = useMemo(() => {
     return requests.filter((r) => {
-      // Department filter
-      if (departmentFilter !== 'All' && r.employee_department !== departmentFilter) {
-        return false;
-      }
-      const range = reportRange(timeRange, easternDate());
-      return !range || (r.start_date >= range[0] && r.start_date <= range[1]);
+      if (departmentFilter !== 'All' && r.employee_department !== departmentFilter) return false;
+      if (!matchesCategory(r.leave_type, category)) return false;
+      return overlapsRange(r, range);
     });
-  }, [requests, departmentFilter, timeRange, user?.timezone]);
+  }, [requests, departmentFilter, category, range]);
 
   const approvedRequests = useMemo(
     () => filteredRequests.filter((r) => r.status === 'Approved'),
@@ -103,18 +110,18 @@ export const ReportsView: React.FC = () => {
   );
 
   const totalApprovedDays = useMemo(() => {
-    return approvedRequests.reduce((sum, r) => sum + (r.total_days || 0), 0);
-  }, [approvedRequests]);
+    return Math.round(approvedRequests.reduce((sum, r) => sum + inPeriod(r), 0) * 100) / 100;
+  }, [approvedRequests, inPeriod]);
 
   const totalPendingDays = useMemo(() => {
-    return pendingRequests.reduce((sum, r) => sum + (r.total_days || 0), 0);
-  }, [pendingRequests]);
+    return Math.round(pendingRequests.reduce((sum, r) => sum + inPeriod(r), 0) * 100) / 100;
+  }, [pendingRequests, inPeriod]);
 
   // Leave Type Breakdown
   const leaveTypeStats = useMemo(() => {
     const counts: Record<string, number> = {};
     approvedRequests.forEach((r) => {
-      counts[r.leave_type] = (counts[r.leave_type] || 0) + (r.total_days || 0);
+      counts[r.leave_type] = Math.round(((counts[r.leave_type] || 0) + inPeriod(r)) * 100) / 100;
     });
 
     const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
@@ -123,7 +130,7 @@ export const ReportsView: React.FC = () => {
       days,
       percentage: Math.round((days / total) * 100),
     })).sort((a, b) => b.days - a.days);
-  }, [approvedRequests]);
+  }, [approvedRequests, inPeriod]);
 
   // Department Statistics
   const departmentStats = useMemo(() => {
@@ -148,7 +155,7 @@ export const ReportsView: React.FC = () => {
     approvedRequests.forEach((r) => {
       const dept = r.employee_department || 'Other';
       if (map[dept]) {
-        map[dept].approvedDays += r.total_days || 0;
+        map[dept].approvedDays = Math.round((map[dept].approvedDays + inPeriod(r)) * 100) / 100;
       }
     });
 
@@ -172,7 +179,20 @@ export const ReportsView: React.FC = () => {
       }))
       .filter((dept) => dept.totalStaff > 0 || dept.approvedDays > 0 || dept.pendingCount > 0)
       .sort((a, b) => b.approvedDays - a.approvedDays || a.department.localeCompare(b.department));
-  }, [employees, approvedRequests, pendingRequests]);
+  }, [employees, approvedRequests, pendingRequests, inPeriod]);
+
+  const fileTag = (range ? `${range[0]}_to_${range[1]}` : 'all-dates') + (category === 'all' ? '' : '_' + (category === 'unpaid' ? 'UTO' : category).replace(/\s+/g, '-'));
+  const download = (csv: string, name: string) => {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob); const link = document.createElement('a');
+    link.href = url; link.download = name; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const approvedPeople = useMemo(() => new Set(approvedRequests.filter(r => inPeriod(r) > 0).map(r => r.employee_id)).size, [approvedRequests, inPeriod]);
+  const handleExportSummary = () => {
+    download(employeeLeaveSummaryCsv(filteredRequests, employees, range, categoryTypes), `HR_Hub_Leave_Summary_${fileTag}_${easternDate()}.csv`);
+    showToast({ type: 'success', title: 'Summary exported', message: `${approvedPeople} ${approvedPeople === 1 ? 'employee' : 'employees'} with approved leave in ${rangeLabel(range)}.` });
+  };
 
   // Generate and trigger real CSV export
   const handleExportCSV = () => {
@@ -187,6 +207,8 @@ export const ReportsView: React.FC = () => {
         'Start Date',
         'End Date',
         'Days Count',
+        'Days in Period',
+        'Dates in Period',
         'Is Half Day',
         'Reason',
         'Status',
@@ -194,7 +216,8 @@ export const ReportsView: React.FC = () => {
         'Admin Note',
       ];
 
-      const rows = filteredRequests.map(r => [r.id, r.employee_id, r.employee_name, r.employee_department, r.leave_type, r.start_date, r.end_date, r.total_days, r.is_half_day ? 'Yes' : 'No', r.reason, r.status, r.submitted_at, r.admin_note]);
+      const codes = new Map(employees.map(e => [e.id, e.employee_id]));
+      const rows = filteredRequests.map(r => [r.id, codes.get(r.employee_id) || r.employee_id, r.employee_name, r.employee_department, r.leave_type, r.start_date, r.end_date, r.total_days, inPeriod(r), datesInRange(r, range).join('; '), r.is_half_day ? 'Yes' : 'No', r.reason, r.status, r.submitted_at, r.admin_note]);
       const csvContent = [headers, ...rows].map(csvRow).join('\r\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -202,7 +225,7 @@ export const ReportsView: React.FC = () => {
       link.setAttribute('href', url);
       link.setAttribute(
         'download',
-        `HR_Hub_Leave_Report_${timeRange}_${easternDate()}.csv`
+        `HR_Hub_Leave_Report_${fileTag}_${easternDate()}.csv`
       );
       document.body.appendChild(link);
       link.click();
@@ -231,10 +254,10 @@ export const ReportsView: React.FC = () => {
       {loadError && <LoadError message="Could not refresh. Information below may be out of date." onRetry={loadData} />}<RefreshStatus active={isLoading && hasLoaded} />
       {/* Header */}
       <div className="go-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <PageHeading eyebrow="Team insights" title="Reports" description="Requests are grouped by their start date. Review leave totals and download the details." />
+        <PageHeading eyebrow="Team insights" title="Reports" description="Leave days are counted on the dates they fall, so leave that crosses a pay period is split between periods." />
 
         {/* Action Controls */}
-        <div className="flex items-center space-x-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={loadData}
@@ -252,7 +275,18 @@ export const ReportsView: React.FC = () => {
             className="flex items-center space-x-2 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-all shadow-xs disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
-            <span>{isExporting ? 'Generating CSV...' : 'Export to CSV'}</span>
+            <span>{isExporting ? 'Generating CSV...' : 'Export details'}</span>
+          </button>
+          <button
+            type="button"
+            id="reports-export-summary-btn"
+            onClick={handleExportSummary}
+            disabled={isLoading || approvedPeople === 0}
+            title="One row per employee with approved leave days by type and the dates, for payroll"
+            className="flex items-center space-x-2 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 rounded-xl text-xs font-semibold transition-all shadow-xs disabled:opacity-50"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export summary per employee</span>
           </button>
         </div>
       </div>
@@ -266,13 +300,53 @@ export const ReportsView: React.FC = () => {
               <span>Timeframe:</span>
             </div>
             <select
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
+              id="reports-timeframe"
+              aria-label="Timeframe"
+              value={isCustom ? 'custom' : timeRange}
+              onChange={(e) => {
+                if (e.target.value !== 'custom') { setTimeRange(e.target.value); return; }
+                const start = range || reportRange(payPeriodOf(today), today)!;
+                setTimeRange(`custom:${start[0]}:${start[1]}`);
+              }}
               className="rounded-xl border border-slate-200 px-3 py-1.5 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             >
+              <optgroup label="Pay periods (1st–15th, 16th–end)">
+                {payPeriods.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+              </optgroup>
+              <option value="custom">Custom dates…</option>
               <option value="ytd">This year to today</option>
               {[...new Set([easternDate().slice(0, 4), ...requests.map(r => r.start_date.slice(0, 4))])].sort().reverse().map(year => <React.Fragment key={year}><option value={`year:${year}`}>{year} · Full year</option>{[1,2,3,4].map(q => <option key={q} value={`quarter:${year}:${q}`}>{year} · Quarter {q}</option>)}</React.Fragment>)}
               <option value="all">All dates</option>
+            </select>
+            {isCustom && range && (
+              <span className="flex items-center gap-1.5">
+                <input type="date" id="reports-custom-start" aria-label="From date" value={range[0]} max={range[1]}
+                  onChange={(e) => e.target.value && setTimeRange(`custom:${e.target.value}:${range[1]}`)}
+                  className="rounded-xl border border-slate-200 px-2.5 py-1.5 bg-white text-slate-800 font-medium" />
+                <span className="text-slate-400">to</span>
+                <input type="date" id="reports-custom-end" aria-label="To date" value={range[1]} min={range[0]}
+                  onChange={(e) => e.target.value && setTimeRange(`custom:${range[0]}:${e.target.value}`)}
+                  className="rounded-xl border border-slate-200 px-2.5 py-1.5 bg-white text-slate-800 font-medium" />
+              </span>
+            )}
+
+            <div className="flex items-center space-x-1.5 text-slate-600 font-medium ml-0 sm:ml-2">
+              <PieChart className="w-3.5 h-3.5 text-slate-400" />
+              <span>Category:</span>
+            </div>
+            <select
+              id="reports-category"
+              aria-label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="rounded-xl border border-slate-200 px-3 py-1.5 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            >
+              <option value="all">All leave types</option>
+              <option value="unpaid">Unpaid leave (UTO)</option>
+              <option value="paid">Paid leave</option>
+              <optgroup label="One leave type">
+                {leaveTypeNames.filter(t => t !== 'Unpaid Leave').map(t => <option key={t} value={t}>{t}</option>)}
+              </optgroup>
             </select>
 
             <div className="flex items-center space-x-1.5 text-slate-600 font-medium ml-0 sm:ml-2">
@@ -293,7 +367,8 @@ export const ReportsView: React.FC = () => {
             </select>
           </div>
 
-          <div className="text-slate-500 text-[12px] font-normal">
+          <div className="text-slate-500 text-[12px] font-normal text-right">
+            <div className="font-semibold text-slate-800" id="reports-period-label">{rangeLabel(range)}</div>
             Matching records: <span className="font-semibold text-slate-800">{filteredRequests.length}</span>
           </div>
         </div>
@@ -533,8 +608,8 @@ export const ReportsView: React.FC = () => {
                     <td className="py-3 px-4 text-slate-500 whitespace-nowrap tabular-nums">
                       {r.start_date} → {r.end_date}
                     </td>
-                    <td className="py-3 px-4 text-center font-bold text-slate-800 tabular-nums">
-                      {r.total_days}d
+                    <td className="py-3 px-4 text-center font-bold text-slate-800 tabular-nums" title={inPeriod(r) !== r.total_days ? `${inPeriod(r)} of ${r.total_days} days fall in this period` : undefined}>
+                      {inPeriod(r)}d{inPeriod(r) !== r.total_days && <span className="block text-[11px] font-medium text-slate-400">of {r.total_days}d</span>}
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <span
@@ -558,7 +633,7 @@ export const ReportsView: React.FC = () => {
             </table>
             {filteredRequests.length > 15 && (
               <div className="pt-3 text-center text-xs text-slate-400">
-                Displaying the first 15 records. Use <strong>Export to CSV</strong> above to download all{' '}
+                Displaying the first 15 records. Use <strong>Export details</strong> above to download all{' '}
                 {filteredRequests.length} rows.
               </div>
             )}
