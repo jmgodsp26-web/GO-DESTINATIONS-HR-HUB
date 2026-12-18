@@ -909,6 +909,7 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
   .go-polished .go-home { gap: 18px; }
   .go-polished .go-page-header > div:not(.go-page-heading) { width: 100%; }
   .go-polished .go-page-header > div:not(.go-page-heading) > button { flex: 1 1 auto; }
+  .go-polished .go-page-header > div:not(.go-page-heading) > button.go-icon-button { flex: 0 0 44px; }
   .go-review-head { flex-wrap: wrap; padding: 16px; }
   .go-polished .go-stat-card { min-height: 0; padding: 16px; }
   .go-polished .go-stat-label { font-size: 13px; }
