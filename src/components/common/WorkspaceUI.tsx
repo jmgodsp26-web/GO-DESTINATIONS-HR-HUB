@@ -1,5 +1,5 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Briefcase, CalendarCheck, CalendarOff, HeartPulse, Plane, Siren, Stethoscope, Sun, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Briefcase, CalendarCheck, CalendarOff, CalendarPlus, HeartPulse, Plane, Siren, Stethoscope, Sun, type LucideIcon } from 'lucide-react';
 import { RING_CIRCUMFERENCE, balanceCardFigures, ringOffset, ticketParts, titleWords } from '../../utils/brandDisplay';
 import type { LeaveBalance } from '../../types';
 import { useCountUp } from '../../hooks/useCountUp';
@@ -137,7 +137,7 @@ export function BalanceCard({ label, icon: Icon, remaining, unit, caption, fract
 }
 
 const LEAVE_ICONS: Record<string, LucideIcon> = {
-  'Vacation Leave': Plane, 'Sick Leave': HeartPulse, 'Emergency Leave': Siren, 'Medical Leave': Stethoscope,
+  'Vacation Leave': Plane, 'Sick Leave': HeartPulse, 'Emergency Leave': Siren, 'Medical Leave': Stethoscope, 'Other Leave': CalendarPlus,
   'Unpaid Leave': CalendarOff, 'Holiday Shift Credit': Sun,
 };
 

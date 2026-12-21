@@ -519,6 +519,8 @@ export const ReportsView: React.FC = () => {
                       return 'bg-amber-500 text-white';
                     case 'Medical Leave':
                       return 'bg-teal-500 text-white';
+                    case 'Other Leave':
+                      return 'bg-cyan-600 text-white';
                     case 'Unpaid Leave':
                       return 'bg-slate-500 text-white';
                     default:

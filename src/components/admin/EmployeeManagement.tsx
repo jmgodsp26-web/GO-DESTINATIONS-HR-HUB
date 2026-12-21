@@ -1567,7 +1567,7 @@ export const EmployeeManagement: React.FC = () => {
                     const type = e.target.value as LeaveType;
                     resetHistoricalUsage(); setSelectedLeaveTypeToAdjust(type);
                     const bal = adjustingBalanceEmployee.balances.find((b) => b.leave_type === type);
-                    setNewAllocatedDays(String(bal ? bal.allocated_days : (type === 'Vacation Leave' ? policyDefaults.annual : policyDefaults.sick)));
+                    setNewAllocatedDays(String(bal ? bal.allocated_days : type === 'Vacation Leave' ? policyDefaults.annual : type === 'Sick Leave' ? policyDefaults.sick : 0));
                     setFormError(null);
                   }}
                   className="w-full text-xs rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-900"

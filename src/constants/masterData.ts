@@ -168,6 +168,7 @@ export type LeaveType =
   | 'Sick Leave'
   | 'Emergency Leave'
   | 'Medical Leave'
+  | 'Other Leave'
   | 'Unpaid Leave'
   | 'Holiday Shift Credit';
 
@@ -186,7 +187,7 @@ export interface LeaveTypeConfig {
 }
 
 /**
- * Official Company Leave Types (5 Total)
+ * Official Company Leave Types (6 Total)
  * Strictly enforced across leave requests, balances, ledger, and approvals.
  */
 export const OFFICIAL_LEAVE_TYPES: readonly LeaveType[] = [
@@ -194,6 +195,7 @@ export const OFFICIAL_LEAVE_TYPES: readonly LeaveType[] = [
   'Sick Leave',
   'Emergency Leave',
   'Medical Leave',
+  'Other Leave',
   'Unpaid Leave',
 ] as const;
 
@@ -247,6 +249,19 @@ export const LEAVE_TYPE_MASTER_DATA: LeaveTypeConfig[] = [
     colorClass: 'bg-indigo-500',
   },
   {
+    id: 'lt-ol',
+    name: 'Other Leave',
+    code: 'OL',
+    is_paid: true,
+    deducts_from_balance: true,
+    // Granted case by case: everyone starts at 0 and HR adds days when needed.
+    default_allocation_days: 0,
+    is_active: true,
+    description: 'Paid leave for other approved reasons. HR adds days case by case.',
+    badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200/80',
+    colorClass: 'bg-cyan-500',
+  },
+  {
     id: 'lt-ul',
     name: 'Unpaid Leave',
     code: 'UL',
@@ -265,7 +280,8 @@ export const LEAVE_TYPE_CONFIGS: Record<LeaveType, LeaveTypeConfig> = {
   'Sick Leave': LEAVE_TYPE_MASTER_DATA[1],
   'Emergency Leave': LEAVE_TYPE_MASTER_DATA[2],
   'Medical Leave': LEAVE_TYPE_MASTER_DATA[3],
-  'Unpaid Leave': LEAVE_TYPE_MASTER_DATA[4],
+  'Other Leave': LEAVE_TYPE_MASTER_DATA[4],
+  'Unpaid Leave': LEAVE_TYPE_MASTER_DATA[5],
   'Holiday Shift Credit': {
     id: 'lt-hsc',
     name: 'Holiday Shift Credit',

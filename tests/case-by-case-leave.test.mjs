@@ -15,8 +15,8 @@ const scenario = (name, fn) => test(name, () => fn(new HRDatabase(baseline)));
 const leave = (overrides = {}) => ({ leave_type: 'Vacation Leave', start_date: '2026-11-09', end_date: '2026-11-09', reason: 'Synthetic case-by-case check', ...overrides });
 const row = (leave_type, allocated_days = 0, used_days = 0) => ({ leave_type, allocated_days, used_days });
 
-test('emergency, medical and unpaid leave are the case-by-case types', () => {
-  assert.deepEqual([...CASE_BY_CASE_LEAVE], ['Emergency Leave', 'Medical Leave', 'Unpaid Leave']);
+test('emergency, medical, other and unpaid leave are the case-by-case types', () => {
+  assert.deepEqual([...CASE_BY_CASE_LEAVE], ['Emergency Leave', 'Medical Leave', 'Other Leave', 'Unpaid Leave']);
 });
 
 test('an employee is shown case-by-case leave only once HR has assigned or recorded days', () => {
@@ -45,12 +45,12 @@ scenario('new employees in any country start with 0 emergency and 0 medical leav
   for (const country of ['Philippines', 'Canada', 'United States']) {
     const created = d.createEmployee({ full_name: `Synthetic ${country}`, email: `case-${country.replace(/\s/g, '').toLowerCase()}@example.test`, country }, admin);
     const balances = d.getLeaveBalances(created.id);
-    for (const type of ['Emergency Leave', 'Medical Leave']) assert.equal(balances.find(b => b.leave_type === type).allocated_days, 0, `${type} in ${country}`);
+    for (const type of ['Emergency Leave', 'Medical Leave', 'Other Leave']) assert.equal(balances.find(b => b.leave_type === type).allocated_days, 0, `${type} in ${country}`);
   }
 });
 
 scenario('an employee cannot file emergency, medical or unpaid leave on their own', d => {
-  for (const leave_type of ['Emergency Leave', 'Medical Leave', 'Unpaid Leave'])
+  for (const leave_type of ['Emergency Leave', 'Medical Leave', 'Other Leave', 'Unpaid Leave'])
     assert.throws(() => d.submitLeaveRequest(employee, leave({ leave_type })), new RegExp(`${leave_type} is arranged with HR case by case`));
   assert.equal(d.getLeaveRequests(admin, { employee: employee.id }).length, 0);
 });
@@ -60,6 +60,45 @@ scenario('once HR assigns days, the employee can request that leave', d => {
   const request = d.submitLeaveRequest(employee, leave({ leave_type: 'Emergency Leave' }));
   assert.equal(request.status, 'Pending');
   assert.throws(() => d.submitLeaveRequest(employee, leave({ leave_type: 'Medical Leave', start_date: '2026-11-10', end_date: '2026-11-10' })), /arranged with HR case by case/);
+});
+
+scenario('Other Leave starts at 0 and works like paid leave once HR adds days', d => {
+  assert.equal(d.getLeaveBalances(employee.id).find(b => b.leave_type === 'Other Leave').allocated_days, 0);
+  assert.equal(employeeCanRequest('Other Leave', d.getLeaveBalances(employee.id)), false);
+  assert.equal(employeeBalances(d.getLeaveBalances(employee.id)).some(b => b.leave_type === 'Other Leave'), false);
+  d.adjustLeaveBalance(employee.id, 'Other Leave', 2, admin);
+  const other = () => d.getLeaveBalances(employee.id).find(b => b.leave_type === 'Other Leave');
+  assert.deepEqual([other().allocated_days, other().used_days], [2, 0]);
+  assert.equal(employeeBalances(d.getLeaveBalances(employee.id)).some(b => b.leave_type === 'Other Leave'), true);
+  const request = d.submitLeaveRequest(employee, leave({ leave_type: 'Other Leave', start_date: '2026-11-09', end_date: '2026-11-10' }));
+  d.reviewLeaveRequest(request.id, 'Approved', admin);
+  assert.deepEqual([other().allocated_days, other().used_days], [2, 2]);
+  // All granted days used: the next case goes through HR again.
+  assert.throws(() => d.submitLeaveRequest(employee, leave({ leave_type: 'Other Leave', start_date: '2026-11-12', end_date: '2026-11-12' })), /Other Leave is arranged with HR case by case/);
+  // HR adds a day for the new case and records it; it is paid, so it needs days like Medical Leave.
+  assert.throws(() => d.addLeaveForEmployee(employee.id, leave({ leave_type: 'Other Leave', start_date: '2026-11-12', end_date: '2026-11-12' }), admin), /Insufficient Other Leave balance/);
+  d.adjustLeaveBalance(employee.id, 'Other Leave', 3, admin);
+  assert.equal(d.addLeaveForEmployee(employee.id, leave({ leave_type: 'Other Leave', start_date: '2026-11-12', end_date: '2026-11-12' }), admin).status, 'Approved');
+  assert.deepEqual([other().allocated_days, other().used_days], [3, 3]);
+});
+
+test('accounts from before Other Leave existed read as 0, and HR can still add days', () => {
+  const state = structuredClone(baseline);
+  state.leaveBalances = state.leaveBalances.filter(b => b.leave_type !== 'Other Leave');
+  const d = new HRDatabase(state);
+  assert.equal(d.getLeaveBalances(employee.id).some(b => b.leave_type === 'Other Leave'), false);
+  assert.throws(() => d.submitLeaveRequest(employee, leave({ leave_type: 'Other Leave' })), /Other Leave is arranged with HR case by case/);
+  d.adjustLeaveBalance(employee.id, 'Other Leave', 1.5, admin);
+  assert.equal(d.getLeaveBalances(employee.id).find(b => b.leave_type === 'Other Leave').allocated_days, 1.5);
+  assert.equal(d.submitLeaveRequest(employee, leave({ leave_type: 'Other Leave' })).status, 'Pending');
+});
+
+scenario('the Settings reset for Emergency and Medical never removes Other Leave HR added', d => {
+  d.adjustLeaveBalance(employee.id, 'Other Leave', 3, admin);
+  d.adjustLeaveBalance(employee.id, 'Emergency Leave', 5, admin);
+  assert.deepEqual(d.caseByCaseAllowances(admin).rows.map(r => r.leave_type), ['Emergency Leave']);
+  d.resetCaseByCaseAllowances(admin, 1);
+  assert.equal(d.getLeaveBalances(employee.id).find(b => b.leave_type === 'Other Leave').allocated_days, 3);
 });
 
 scenario('unpaid leave stays HR-only even if an allowance row exists', d => {

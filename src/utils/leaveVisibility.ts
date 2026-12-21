@@ -4,9 +4,13 @@ import type { LeaveBalance } from '../types';
  * Leave that HR grants case by case. Nobody starts with an allowance, and an
  * employee is shown these only once HR has given them days or recorded some.
  */
-export const CASE_BY_CASE_LEAVE: readonly string[] = ['Emergency Leave', 'Medical Leave', 'Unpaid Leave'];
+export const CASE_BY_CASE_LEAVE: readonly string[] = ['Emergency Leave', 'Medical Leave', 'Other Leave', 'Unpaid Leave'];
 
-/** The case-by-case types that carry an allowance HR can grant. */
+/**
+ * Emergency and Medical Leave used to come with a default allowance, so the
+ * "Set to 0" tool in Settings clears unused days of these two. Other Leave has
+ * always started at 0, so any days it has were added by HR on purpose.
+ */
 export const GRANTED_CASE_BY_CASE_LEAVE: readonly string[] = ['Emergency Leave', 'Medical Leave'];
 
 /** Unpaid leave has no allowance to grant, so only HR can enter it. */
