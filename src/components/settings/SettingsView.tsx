@@ -203,7 +203,7 @@ export const SettingsView: React.FC = () => {
             <h2 className="text-sm font-bold text-slate-900">Leave Allowances &amp; Rules</h2>{!isAdmin && <span className="go-chip go-settings-tag">Set by HR</span>}
           </div>
 
-          <p className="mb-4 text-sm text-slate-600">Emergency and Medical Leave start at 0 for everyone; HR assigns days case by case from the Employees page. Philippines employees also start with 0 days of Sick Leave. These defaults apply to new accounts; existing balances are not changed.</p>
+          <p className="mb-4 text-sm text-slate-600">Emergency, Medical and Other Leave start at 0 for everyone; HR assigns days case by case from the Employees page. Philippines employees also start with 0 days of Sick Leave. These defaults apply to new accounts; existing balances are not changed.</p>
           {isAdmin && <CaseByCaseReset />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100">

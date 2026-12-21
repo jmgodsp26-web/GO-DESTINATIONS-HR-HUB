@@ -618,6 +618,16 @@ export class HRDatabase {
       updated_at: new Date().toISOString(),
     });
 
+    this.leaveBalances.push({
+      id: 'bal-' + Math.random().toString(36).substring(2, 9),
+      employee_id: newId,
+      leave_type: 'Other Leave',
+      allocated_days: 0,
+      used_days: 0,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
     this.logAudit({
       action: 'Employee created',
       user_id: adminUser.id,
@@ -1100,7 +1110,7 @@ export class HRDatabase {
     const attachmentName = data.attachment_name?.slice(0, 200);
 
     if (!Object.hasOwn(LEAVE_TYPE_CONFIGS, data.leave_type)) throw new Error('Select a valid leave type.');
-    // Emergency, medical and unpaid leave are granted case by case: an employee can
+    // Emergency, medical, other and unpaid leave are granted case by case: an employee can
     // request them only once HR has assigned days, and unpaid leave is entered by HR.
     if (!enteredByHr && !employeeCanRequest(data.leave_type, this.leaveBalances.filter(b => b.employee_id === user.id)))
       throw new Error(`${data.leave_type} is arranged with HR case by case. Please contact HR to request it.`);

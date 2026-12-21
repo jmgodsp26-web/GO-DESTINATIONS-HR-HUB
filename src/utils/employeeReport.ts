@@ -3,7 +3,7 @@ import { csvRow } from './csv';
 import { employeeCalendar } from './employeeCalendar';
 
 /** Leave columns in the export: days left for each allowance, and days taken for unpaid leave. */
-const REMAINING_TYPES = ['Vacation Leave', 'Sick Leave', 'Emergency Leave', 'Medical Leave', 'Holiday Shift Credit'] as const;
+const REMAINING_TYPES = ['Vacation Leave', 'Sick Leave', 'Emergency Leave', 'Medical Leave', 'Other Leave', 'Holiday Shift Credit'] as const;
 
 function balanceFor(balances: LeaveBalance[] | undefined, type: string): LeaveBalance | undefined {
   return balances?.find(b => b.leave_type === type) || (type === 'Vacation Leave' ? balances?.find(b => (b.leave_type as string) === 'Annual Leave') : undefined);
@@ -17,8 +17,8 @@ export function employeeReportCsv(employees: (UserProfile & { leave_balances?: L
   return '\uFEFF' + [headers, ...employees.map(employee => {
     const calendar = employeeCalendar(employee);
     // Same figure as "days left" in the app: allowance minus days used or booked. Blank when no allowance record exists for that type.
-    // Holiday shift credits are earned, not assigned, so no record simply means none yet.
-    const remaining = REMAINING_TYPES.map(type => { const b = balanceFor(employee.leave_balances, type); return b ? days(Math.max(0, b.allocated_days - b.used_days)) : type === 'Holiday Shift Credit' ? '0' : ''; });
+    // Holiday shift credits are earned and Other Leave starts at 0, so no record simply means none yet.
+    const remaining = REMAINING_TYPES.map(type => { const b = balanceFor(employee.leave_balances, type); return b ? days(Math.max(0, b.allocated_days - b.used_days)) : type === 'Holiday Shift Credit' || type === 'Other Leave' ? '0' : ''; });
     const unpaid = balanceFor(employee.leave_balances, 'Unpaid Leave');
     return [employee.employee_id, employee.full_name, employee.email, employee.department,
       employee.job_title, employee.country, employee.region, calendar.country || 'Company-wide only',
