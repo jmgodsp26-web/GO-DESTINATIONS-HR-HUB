@@ -80,7 +80,7 @@ export const FirstTimePasswordModal: React.FC = () => {
         {/* Content & Form */}
         <div className="p-6 sm:p-7 space-y-4">
           <p className="text-xs text-slate-600 leading-relaxed">
-            Since this is your first time signing in with your initial onboarding credentials, please choose a private password to secure your portal account.
+            Since this is your first time signing in with your initial onboarding credentials, please choose a private password to secure your portal account. It must be different from the one HR gave you.
           </p>
 
           {error && (

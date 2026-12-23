@@ -14,8 +14,9 @@ const days = (r: LeaveRequest) => r.is_half_day ? '0.5 day' : `${r.total_days} $
  * One pending request with an inline decision panel. The server applies the same
  * rules as the full review page; this only saves HR a trip for routine approvals.
  */
-export function QuickReviewItem({ request, balance, approved, canReview, onOpenFull, onReviewed }: {
+export function QuickReviewItem({ request, photo, balance, approved, canReview, onOpenFull, onReviewed }: {
   request: LeaveRequest;
+  photo?: string;
   balance?: LeaveBalance;
   approved: LeaveRequest[];
   canReview: boolean;
@@ -66,8 +67,8 @@ export function QuickReviewItem({ request, balance, approved, canReview, onOpenF
     <motion.li layout="position" exit={{ opacity: 0, height: 0, transition: { duration: 0.35 } }}
       className={`go-review-item${open ? ' is-open' : ''}${stamped ? ' is-approved' : ''}`}>
       <div className="go-review-line">
-        {request.employee_avatar?.trim()
-          ? <img src={request.employee_avatar} alt="" className="go-review-avatar" />
+        {photo?.trim()
+          ? <img src={photo} alt="" className="go-review-avatar" />
           : <span className="go-review-avatar" aria-hidden="true">{initials(request.employee_name)}</span>}
         <div className="go-review-copy">
           <p className="go-review-name"><strong>{request.employee_name}</strong>{request.employee_department && <small>{request.employee_department}</small>}</p>

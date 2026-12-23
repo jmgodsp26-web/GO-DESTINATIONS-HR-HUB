@@ -8,10 +8,10 @@ import { employeeCalendar } from '../../utils/employeeCalendar';
 import { workingDays } from '../../utils/workingDays';
 import { scheduleLabel } from '../../utils/workSchedule';
 import { formatDayCount } from '../../utils/brandDisplay';
-import { LEAVE_TYPE_MASTER_DATA, isPaidLeaveType, type HalfDayPeriod, type Holiday, type LeaveBalance, type LeaveRequest, type LeaveType, type UserProfile } from '../../types';
+import { LEAVE_TYPE_MASTER_DATA, isPaidLeaveType, type HalfDayPeriod, type Holiday, type LeaveBalance, type LeaveRequest, type LeaveType, type EmployeeEntry } from '../../types';
 import type { WorkScheduleView } from '../../types/workSchedule';
 
-type Employee = UserProfile & { leave_balances: LeaveBalance[] };
+type Employee = EmployeeEntry & { leave_balances: LeaveBalance[] };
 
 /**
  * HR enters leave that was agreed outside HR Hub (by email, on paper, or

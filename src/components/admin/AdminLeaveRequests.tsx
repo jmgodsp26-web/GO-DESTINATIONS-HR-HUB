@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, CalendarPlus, Check, ClipboardList, RefreshCw, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -12,9 +12,9 @@ import { canReviewRequest, reviewBatch } from '../../utils/reviewQueue';
 import { formatDateRange, formatDayCount, formatStamp } from '../../utils/brandDisplay';
 import { api } from '../../services/api';
 import { AddEmployeeLeave } from './AddEmployeeLeave';
-import { LEAVE_TYPE_MASTER_DATA, isPaidLeaveType, type LeaveRequest, type UserProfile, type LeaveBalance } from '../../types';
+import { LEAVE_TYPE_MASTER_DATA, isPaidLeaveType, type LeaveRequest, type EmployeeEntry, type LeaveBalance } from '../../types';
 
-type Employee = UserProfile & { leave_balances: LeaveBalance[] };
+type Employee = EmployeeEntry & { leave_balances: LeaveBalance[] };
 type Decision = 'Approved' | 'Rejected';
 export const AdminLeaveRequests: React.FC = () => {
   const { user } = useAuth(), { showToast } = useToast(), { params, navigate } = useNavigation();
@@ -35,19 +35,24 @@ export const AdminLeaveRequests: React.FC = () => {
   const canClose = useUnsavedChanges(Boolean(detail && (note.trim() || cancelReason.trim())), busy);
   const load = useCallback(async () => {
     setLoading(true); setError('');
-    try { const [r,e] = await Promise.all([api.getLeaveRequests(),api.getAllEmployees()]); setRequests(r);setEmployees(e);setLoaded(true);setSelected(old=>old.filter(id=>r.some(item=>item.id===id&&canReviewRequest(item,user?.id)))); }
+    try { const [r,e] = await Promise.all([api.getLeaveRequests(),api.getEmployeesWithoutPhotos()]); setRequests(r);setEmployees(e);setLoaded(true);setSelected(old=>old.filter(id=>r.some(item=>item.id===id&&canReviewRequest(item,user?.id)))); }
     catch(e){setError((e as Error).message);}
     finally{setLoading(false);}
   }, [user?.id]);
   useEffect(()=>{void load();},[load]);
   useEffect(()=>{setSelected([]);},[status,employee,type,date]);
+  // The request a decision was just saved for. Its address must not open the window again.
+  const finished=useRef('');
   useEffect(()=>{
-    if (!linkedId) { setDetail(null); setNote(''); return; }
-    if (!loaded) return;
+    if (!linkedId) { finished.current=''; setDetail(null); setNote(''); setCancelReason(''); return; }
+    if (!loaded || finished.current===linkedId) return;
     const item=requests.find(r=>r.id===linkedId);
     if(item && detail?.id!==item.id){setDetail(item);setNote('');setCancelReason('');setDecision('Approved');setActionError('');}
     else if(!item) setError('This leave request is no longer available.');
   },[loaded,linkedId,requests]);
+  // After a saved decision the address still names that request. Move on once
+  // nothing is unsaved, so the "Discard your changes?" question is not asked.
+  useEffect(()=>{if(linkedId&&finished.current===linkedId&&!detail&&!busy)navigate('administration/leave-requests');},[linkedId,detail,busy,navigate]);
   const visible=requests.filter(r=>(status==='All'||r.status===status)&&(!employee||r.employee_id===employee)&&(type==='All'||r.leave_type===type)&&(!date||(r.start_date<=date&&r.end_date>=date))).sort((a,b)=>Date.parse(b.submitted_at)-Date.parse(a.submitted_at));
   const eligible=visible.filter(r=>canReviewRequest(r,user?.id));
   const allSelected=eligible.length>0&&eligible.every(r=>selected.includes(r.id));
@@ -56,7 +61,7 @@ export const AdminLeaveRequests: React.FC = () => {
   async function review(){
     if(!detail||!canReviewRequest(detail,user?.id)||(detail.schedule_changed&&decision==='Approved'))return;
     setBusy(true);setActionError('');
-    try{await api.reviewLeaveRequest(detail.id,decision,note.trim()||undefined);setDetail(null);setNote('');showToast({type:'success',title:`Request ${decision.toLowerCase()}`,message:`${detail.employee_name}'s request has been updated.`});await load();}
+    try{await api.reviewLeaveRequest(detail.id,decision,note.trim()||undefined);finished.current=detail.id;setDetail(null);setNote('');showToast({type:'success',title:`Request ${decision.toLowerCase()}`,message:`${detail.employee_name}'s request has been updated.`});await load();}
     catch(e){setActionError((e as Error).message);}
     finally{setBusy(false);}
   }
@@ -65,7 +70,7 @@ export const AdminLeaveRequests: React.FC = () => {
   async function cancelApproved(){
     if(!detail||detail.status!=='Approved'||!cancelReason.trim())return;
     setBusy(true);setActionError('');
-    try{await api.cancelLeaveRequest(detail.id,cancelReason.trim());setDetail(null);setCancelReason('');showToast({type:'success',title:'Leave cancelled',message:`${detail.employee_name}'s ${detail.leave_type} was cancelled and the employee has been notified.`});await load();}
+    try{await api.cancelLeaveRequest(detail.id,cancelReason.trim());finished.current=detail.id;setDetail(null);setCancelReason('');showToast({type:'success',title:'Leave cancelled',message:`${detail.employee_name}'s ${detail.leave_type} was cancelled and the employee has been notified.`});await load();}
     catch(e){setActionError((e as Error).message);}
     finally{setBusy(false);}
   }

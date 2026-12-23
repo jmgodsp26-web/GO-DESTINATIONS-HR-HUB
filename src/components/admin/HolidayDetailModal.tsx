@@ -24,14 +24,15 @@ import {
   HolidayShiftRequest,
   LeaveRequest,
   EmployeeHolidayStatusType,
-  UserProfile,
+  EmployeeEntry,
 } from '../../types';
+import { HolidayDeleteWarning } from '../holidays/HolidayDeleteWarning';
 import { api } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
 interface HolidayDetailModalProps {
   coverage: HolidayStaffingCoverage;
-  allEmployees: (UserProfile & { is_pc?: boolean })[];
+  allEmployees: (EmployeeEntry & { is_pc?: boolean })[];
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -43,6 +44,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
   onRefresh,
 }) => {
   const { showToast: showGlobalToast } = useToast();
+  const photoOf = (employeeId: string) => coverage.all_employee_statuses.find(person => person.employee_id === employeeId)?.avatar_url?.trim();
   const [activeTab, setActiveTab] = useState<
     'working' | 'leave' | 'pending' | 'roster'
   >('working');
@@ -723,9 +725,9 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                           >
                             <td className="py-3 px-3">
                               <div className="flex items-center space-x-3">
-                                {shift.employee_avatar && shift.employee_avatar.trim() ? (
+                                {photoOf(shift.employee_id) ? (
                                   <img
-                                    src={shift.employee_avatar}
+                                    src={photoOf(shift.employee_id)}
                                     alt={shift.employee_name}
                                     className="w-8 h-8 rounded-full object-cover border border-slate-200"
                                   />
@@ -939,9 +941,9 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                         className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors"
                       >
                         <div className="flex items-start space-x-3">
-                          {shift.employee_avatar && shift.employee_avatar.trim() ? (
+                          {photoOf(shift.employee_id) ? (
                             <img
-                              src={shift.employee_avatar}
+                              src={photoOf(shift.employee_id)}
                               alt={shift.employee_name}
                               className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                             />
@@ -1679,11 +1681,8 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
               </p>
               <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl text-[12px] text-slate-500 space-y-1">
                 <p><strong>Country / Scope:</strong> {holiday.country || 'Company-wide'} ({holiday.scope})</p>
-                <p><strong>Active Staff Assigned:</strong> {working_count} employee(s)</p>
-                <p className="text-rose-600 font-medium pt-1">
-                  ⚠️ This will permanently remove this holiday from the calendar, purge all associated shift coverage, and cannot be undone.
-                </p>
               </div>
+              <HolidayDeleteWarning coverage={coverage} />
               <div className="flex items-center justify-end space-x-3 pt-2">
                 <button
                   type="button"

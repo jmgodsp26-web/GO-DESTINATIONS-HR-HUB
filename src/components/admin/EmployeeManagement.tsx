@@ -12,6 +12,7 @@ import { PageHeading } from '../common/WorkspaceUI';
 import { prepareProfilePhoto, normalizeProfilePhoto } from '../../utils/profilePhoto';
 import { employeeReportCsv } from '../../utils/employeeReport';
 import { employeeCalendar } from '../../utils/employeeCalendar';
+import { employeeChanges } from '../../utils/employeeChanges';
 import { coordinatorFromRole, coordinatorOverride, coordinatorSetting, type CoordinatorSetting } from '../../utils/programCoordinator';
 import { motion } from 'motion/react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -73,6 +74,8 @@ export const EmployeeManagement: React.FC = () => {
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [editingEmployee, setEditingEmployee] = useState<UserProfile | null>(null);
+  // The record as it was when the form opened: only what HR changes from here is saved.
+  const [openedEmployee, setOpenedEmployee] = useState<UserProfile | null>(null);
   const [editPassword, setEditPassword] = useState<string>('');
   const [adjustingBalanceEmployee, setAdjustingBalanceEmployee] = useState<{
     employee: UserProfile;
@@ -126,12 +129,15 @@ export const EmployeeManagement: React.FC = () => {
   const resetHistoricalUsage = () => { setHistoricalUsage(false); setHistoricalDays(''); setHistoricalReason(''); };
 
   const [formError, setFormError] = useState<string | null>(null);
+  // These forms are longer than the screen: bring a new message into view.
+  const showFormError = useCallback((box: HTMLDivElement | null) => { box?.scrollIntoView({ block: 'center' }); }, [formError]);
   const [isPhotoProcessing, setIsPhotoProcessing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const editDirty = Boolean(editingEmployee && (editPassword || JSON.stringify(editingEmployee) !== JSON.stringify(employees.find(e => e.id === editingEmployee.id))));
+  const editDirty = Boolean(editingEmployee && (editPassword || JSON.stringify(editingEmployee) !== JSON.stringify(openedEmployee)));
   const canCloseForm = useUnsavedChanges(editDirty || (isAddModalOpen && JSON.stringify(newEmployee) !== initialNew.current), isSubmitting || isPhotoProcessing);
   const closeAdd = () => { if (canCloseForm()) setIsAddModalOpen(false); };
+  const openEdit = (employee: UserProfile) => { setEditingEmployee({ ...employee }); setOpenedEmployee(employee); setEditPassword(''); setFormError(null); };
   const closeEdit = () => { if (canCloseForm()) { setEditingEmployee(null); setEditPassword(''); } };
   const focusedEmployee = employees.find(e => e.id === employeeId);
   const loadEmployees = useCallback(async () => {
@@ -229,51 +235,27 @@ export const EmployeeManagement: React.FC = () => {
   // 2. Edit Employee Handler
   const handleUpdateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingEmployee || isPhotoProcessing) return;
+    if (!editingEmployee || !openedEmployee || isPhotoProcessing) return;
     setFormError(null);
     setIsSubmitting(true);
 
     try {
-      const payload: any = {
-        full_name: editingEmployee.full_name,
-        email: editingEmployee.email,
-        phone: (editingEmployee.phone ?? '').trim(),
-        personal_email: editingEmployee.personal_email?.trim() ?? '',
-        personal_phone: editingEmployee.personal_phone?.trim() ?? '',
-        home_address: editingEmployee.home_address?.trim() ?? '',
-        emergency_contact_name: editingEmployee.emergency_contact_name?.trim() ?? '',
-        emergency_contact_phone: editingEmployee.emergency_contact_phone?.trim() ?? '',
-        emergency_contact_relationship: editingEmployee.emergency_contact_relationship?.trim() ?? '',
-        department: editingEmployee.department,
-        job_title: editingEmployee.job_title,
-        country: editingEmployee.country || DEFAULT_COUNTRY,
-        holiday_calendar: employeeCalendar(editingEmployee).country,
-        holiday_region: employeeCalendar(editingEmployee).region,
-        region: editingEmployee.region || '',
-        timezone: editingEmployee.timezone || '',
-        avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url),
-        hire_date: editingEmployee.hire_date || editingEmployee.date_joined,
-        date_joined: editingEmployee.hire_date || editingEmployee.date_joined,
-        date_of_birth: editingEmployee.date_of_birth || editingEmployee.birthday,
-        birthday: editingEmployee.date_of_birth || editingEmployee.birthday,
-        role: editingEmployee.role,
-        status: editingEmployee.status,
-        is_pc: editingEmployee.is_pc_override ?? null,
-      };
-      if (editPassword && editPassword.trim()) {
-        payload.password = editPassword.trim();
-      }
-      await api.updateEmployee(editingEmployee.id, payload);
+      const { changes, original } = employeeChanges(openedEmployee, { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) });
+      const password = editPassword.trim();
+      if (Object.keys(changes).length || password) await api.updateEmployee(editingEmployee.id, { ...changes, original, ...(password ? { password } : {}) });
       setEditingEmployee(null);
       setEditPassword('');
+      if (!Object.keys(changes).length && !password) return;
       await loadEmployees();
       showToast({
         type: 'success',
         title: 'Profile Updated',
-        message: `${editingEmployee.full_name}'s record ${editPassword.trim() ? '(and password) ' : ''}has been updated successfully.`,
+        message: `${editingEmployee.full_name}'s record ${password ? '(and password) ' : ''}has been updated successfully.`,
       });
     } catch (err: any) {
       setFormError(err.message || 'Failed to update employee.');
+      // Someone else changed this record: have the latest ready for when HR opens it again.
+      if (err.status === 409) void loadEmployees();
     } finally {
       setIsSubmitting(false);
     }
@@ -381,7 +363,7 @@ export const EmployeeManagement: React.FC = () => {
       {!policyReady && formError && <LoadError message={formError} onRetry={() => window.location.reload()} />}
       {/* Top Header */}
       {employeeId ? (focusedEmployee ? <EmployeeDetails key={focusedEmployee.id} employee={focusedEmployee}
-        onEdit={() => { setEditingEmployee({ ...focusedEmployee }); setEditPassword(''); setFormError(null); }}
+        onEdit={() => openEdit(focusedEmployee)}
         onBalance={() => { setAdjustingBalanceEmployee({ employee: focusedEmployee, balances: focusedEmployee.leave_balances }); resetHistoricalUsage(); setSelectedLeaveTypeToAdjust('Vacation Leave'); setNewAllocatedDays(String(focusedEmployee.leave_balances.find(b=>b.leave_type==='Vacation Leave')?.allocated_days ?? 0)); setFormError(null); }}
         onScheduleSaved={() => { void loadEmployees(); }} onDocuments={() => setSelectedDocsEmployee(focusedEmployee)} /> : <div className="go-live-audience"><p>This employee record is no longer available.</p><button type="button" className="go-button" onClick={()=>navigate('administration/employees')}>Back to employees</button></div>) : <>
       <div className="go-page-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -616,11 +598,7 @@ export const EmployeeManagement: React.FC = () => {
                       {/* Edit */}
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingEmployee({ ...emp });
-                          setEditPassword('');
-                          setFormError(null);
-                        }}
+                        onClick={() => openEdit(emp)}
                         className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors"
                         title="Edit Employee Information"
                       >
@@ -755,11 +733,7 @@ export const EmployeeManagement: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingEmployee({ ...emp });
-                          setEditPassword('');
-                          setFormError(null);
-                        }}
+                        onClick={() => openEdit(emp)}
                         className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg"
                         title="Edit"
                       >
@@ -807,7 +781,7 @@ export const EmployeeManagement: React.FC = () => {
       {isAddModalOpen && (
         <Dialog title="Add employee" onClose={closeAdd} busy={isSubmitting || isPhotoProcessing}>
             {formError && (
-              <div className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start space-x-2 text-xs text-rose-700">
+              <div ref={showFormError} role="alert" className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start space-x-2 text-xs text-rose-700">
                 <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <span>{formError}</span>
               </div>
@@ -1110,7 +1084,7 @@ export const EmployeeManagement: React.FC = () => {
       {editingEmployee && (
         <Dialog title="Edit employee" onClose={closeEdit} busy={isSubmitting || isPhotoProcessing}>
             {formError && (
-              <div className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start space-x-2 text-xs text-rose-700">
+              <div ref={showFormError} role="alert" className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start space-x-2 text-xs text-rose-700">
                 <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <span>{formError}</span>
               </div>
@@ -1749,9 +1723,22 @@ export const EmployeeManagement: React.FC = () => {
               <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl text-[12px] text-slate-500 space-y-1">
                 <p><strong>Department:</strong> {deletingEmployee.department}</p>
                 <p><strong>Role:</strong> {deletingEmployee.role === 'admin' ? 'Administrator' : 'Employee'}</p>
-                <p className="text-rose-600 font-medium pt-1">⚠️ This will delete their profile and leave balance records. This action cannot be undone.</p>
               </div>
-              <div className="flex items-center justify-end space-x-3 pt-2">
+              <div className="go-delete-warning" role="note">
+                <p><strong>This permanently erases:</strong></p>
+                <ul>
+                  <li>their profile, contracts and other documents</li>
+                  <li>every leave request with its attachments, and all leave balances</li>
+                  <li>their holiday shifts and onboarding checklists</li>
+                </ul>
+                <p>Their past leave also disappears from your reports. This cannot be undone.</p>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                {deletingEmployee.status === 'active'
+                  ? <><strong>Has this person left the company?</strong> Disable the account instead. They can no longer sign in, and all their records are kept.</>
+                  : <><strong>This account is already disabled.</strong> They cannot sign in, and all their records are kept. You only need to delete it if the records must be erased.</>}
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setDeletingEmployee(null)}
@@ -1764,10 +1751,20 @@ export const EmployeeManagement: React.FC = () => {
                   type="button"
                   onClick={handleDeleteEmployee}
                   disabled={isSubmitting || isPhotoProcessing}
-                  className="px-4 py-2 text-xs font-semibold bg-rose-600 text-white rounded-xl hover:bg-rose-700 disabled:opacity-50 transition-colors shadow-xs"
+                  className="px-4 py-2 text-xs font-semibold text-rose-700 border border-rose-300 bg-white rounded-xl hover:bg-rose-50 disabled:opacity-50 transition-colors"
                 >
-                  {isSubmitting ? 'Deleting...' : 'Delete Employee'}
+                  {isSubmitting ? 'Deleting...' : 'Delete everything'}
                 </button>
+                {deletingEmployee.status === 'active' && (
+                  <button
+                    type="button"
+                    onClick={() => { const employee = deletingEmployee; setDeletingEmployee(null); void handleToggleStatus(employee); }}
+                    disabled={isSubmitting || isPhotoProcessing}
+                    className="go-button go-button-primary"
+                  >
+                    Disable account
+                  </button>
+                )}
               </div>
             </div>
           </div>

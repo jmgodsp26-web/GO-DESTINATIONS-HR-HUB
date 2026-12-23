@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { HRDatabase, verifyPassword } from '../server/db.ts';
+import { visibleCoverage } from '../server/coverage.ts';
+import { administrationDashboard, personalDashboard } from '../server/dashboard.ts';
+import { employeeChanges } from '../src/utils/employeeChanges.ts';
+
+process.env.INITIAL_ADMIN_EMAIL = 'safety-admin@example.test';
+process.env.INITIAL_ADMIN_PASSWORD = 'Isolated-Safety-Temporary-552!';
+const PHOTO = 'data:image/jpeg;base64,U3ludGhldGljLXBob3RvLW1hcmtlcg==', TEMPORARY = 'Isolated-Employee-Temp-552!';
+const seed = HRDatabase.bootstrap();
+const admin = seed.getAllEmployees()[0];
+const person = (name, extra = {}) => seed.createEmployee({ full_name: `Synthetic ${name}`, email: `${name.toLowerCase()}@example.test`, phone: '', department: 'Technology', job_title: 'Employee', region: '',
+  country: 'Philippines', date_joined: '2026-01-05', password: TEMPORARY, avatar_url: PHOTO, ...extra }, admin);
+const ana = person('Ana'), ben = person('Ben', { country: 'Canada' });
+const baseline = seed.exportState();
+const scenario = (name, fn) => test(name, () => fn(new HRDatabase(baseline)));
+const credit = (db, id) => { const row = db.getLeaveBalances(id).find(b => b.leave_type === 'Holiday Shift Credit'); return row ? row.allocated_days - row.used_days : 0; };
+const holiday = (db, country, name = "New Year's Day") => db.addHoliday({ name, date: '2027-01-01', country, holiday_type: 'Public Holiday', scope: 'Country' }, admin);
+const assign = (db, employee, day, status = 'Approved') => db.assignHolidayShift(admin, { employee_id: employee.id, holiday_id: day.id, working_hours: '9:00 AM – 5:00 PM', status });
+
+// --- Holidays that share a date ---
+scenario('deleting one country’s holiday keeps the shifts and credit of another country’s holiday that day', async db => {
+  const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada');
+  assign(db, ana, philippines); assign(db, ben, canada);
+  assert.deepEqual([credit(db, ana.id), credit(db, ben.id)], [1, 1]);
+  await db.deleteHoliday(canada.id, admin);
+  assert.deepEqual([credit(db, ana.id), credit(db, ben.id)], [1, 0]);
+  assert.deepEqual(db.getHolidayShifts().map(s => s.employee_id), [ana.id]);
+  assert.deepEqual(db.getHolidays().map(h => h.id), [philippines.id]);
+  // The kept shift survives saving and loading again.
+  assert.deepEqual(new HRDatabase(db.exportState()).getHolidayShifts().map(s => s.employee_id), [ana.id]);
+  assert.ok(db.exportState().deletedShiftIds.length === 1);
+});
+
+scenario('deleting an accidental duplicate of a holiday keeps the shifts on the original', async db => {
+  const original = holiday(db, 'Philippines'), duplicate = holiday(db, 'Philippines');
+  assign(db, ana, original);
+  await db.deleteHoliday(duplicate.id, admin);
+  assert.equal(credit(db, ana.id), 1); assert.equal(db.getHolidayShifts({ holiday_id: original.id }).length, 1);
+});
+
+scenario('each holiday counts only its own shifts, and credit already used still blocks deletion', async db => {
+  const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada');
+  assign(db, ana, philippines); assign(db, ben, philippines, 'Pending');
+  const own = db.getHolidayStaffingCoverage(philippines.id), other = db.getHolidayStaffingCoverage(canada.id);
+  assert.deepEqual([own.working_count, own.pending_shift_count], [1, 1]);
+  assert.deepEqual([other.working_count, other.pending_shift_count], [0, 0]);
+  assert.equal(other.all_employee_statuses.find(s => s.employee_id === ana.id).status, 'No Request');
+  const state = db.exportState();
+  state.leaveBalances = structuredClone(state.leaveBalances);
+  state.leaveBalances.find(b => b.employee_id === ana.id && b.leave_type === 'Holiday Shift Credit').used_days = 1;
+  const used = new HRDatabase(state);
+  await assert.rejects(used.deleteHoliday(philippines.id, admin), /credit/i);
+  await used.deleteHoliday(canada.id, admin);
+  assert.equal(used.getHolidayShifts().length, 2);
+});
+
+scenario('an old shift saved without a holiday follows the date only when one holiday is on it', async db => {
+  const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada');
+  assign(db, ana, philippines, 'Pending');
+  const state = structuredClone(db.exportState()); delete state.holidayShifts[0].holiday_id;
+  const old = new HRDatabase(state);
+  assert.equal(old.getHolidayStaffingCoverage(philippines.id).pending_shift_count, 0);
+  await old.deleteHoliday(canada.id, admin);
+  assert.equal(old.getHolidayShifts().length, 1, 'unclear which holiday it belongs to: keep it');
+  assert.equal(old.getHolidayStaffingCoverage(philippines.id).pending_shift_count, 1);
+  await old.deleteHoliday(philippines.id, admin);
+  assert.equal(old.getHolidayShifts().length, 0);
+});
+
+// --- Photos ---
+scenario('leave requests and shifts neither store nor send a copy of the photo, old copies included', db => {
+  const day = holiday(db, 'Philippines');
+  const request = db.submitLeaveRequest(db.getProfile(ana.id), { leave_type: 'Vacation Leave', start_date: '2027-01-04', end_date: '2027-01-04', reason: 'Synthetic' });
+  db.submitHolidayShiftRequest(db.getProfile(ana.id), { holiday_id: day.id, working_hours: '9-5' }); assign(db, ben, day);
+  assert.ok(!JSON.stringify([db.exportState().leaveRequests, db.exportState().holidayShifts]).includes(PHOTO));
+  // Records from before this change still hold a copy.
+  const state = structuredClone(db.exportState());
+  for (const row of [...state.leaveRequests, ...state.holidayShifts]) row.employee_avatar = PHOTO;
+  const old = new HRDatabase(state), hr = old.getProfile(admin.id), copies = value => JSON.stringify(value).split(PHOTO).length - 1;
+  assert.equal(copies(old.getLeaveRequests(hr)), 0); assert.equal(copies(old.getHolidayShifts()), 0);
+  assert.equal(old.getLeaveRequests(hr)[0].id, request.id); assert.equal(old.getLeaveRequests(hr)[0].schedule_changed, false);
+  assert.equal(copies(personalDashboard(old, old.getProfile(ana.id))), 0);
+  const dashboard = administrationDashboard(old, hr);
+  assert.equal(copies(dashboard), 2, 'one photo for each of the two people'); assert.equal(copies(dashboard.requests), 0);
+  const coverage = old.getHolidayStaffingCoverage(day.id);
+  assert.equal(copies(coverage.working_shifts) + copies(coverage.pending_shifts), 0); assert.equal(copies(coverage), 2);
+  assert.equal(coverage.all_employee_statuses.find(s => s.employee_id === ben.id).avatar_url, PHOTO);
+  assert.equal(copies(visibleCoverage(coverage, old.getProfile(ana.id))), 2);
+  // Reading never changes the stored records themselves.
+  assert.equal(copies(old.exportState().leaveRequests), 1);
+});
+
+// --- Saving only what HR changed ---
+const listed = (db, id) => structuredClone(db.getAllEmployees().find(e => e.id === id));
+const save = (db, opened, edited) => { const { changes, original } = employeeChanges(opened, edited); return db.updateEmployee(opened.id, JSON.parse(JSON.stringify({ ...changes, original })), admin); };
+
+scenario('the edit form sends only the fields HR changed', db => {
+  const opened = listed(db, ana.id);
+  assert.deepEqual(employeeChanges(opened, { ...opened }), { changes: {}, original: {} });
+  assert.deepEqual(employeeChanges(opened, { ...opened, department: 'Revenue', phone: '  ' }), { changes: { department: 'Revenue' }, original: { department: 'Technology' } });
+  assert.deepEqual(employeeChanges(opened, { ...opened, hire_date: '2026-02-01', date_joined: '2026-02-01' }).changes, { hire_date: '2026-02-01', date_joined: '2026-02-01' });
+  assert.deepEqual(employeeChanges(opened, { ...opened, is_pc_override: true }), { changes: { is_pc: true }, original: { is_pc: null } });
+  assert.deepEqual(employeeChanges({ ...opened, is_pc_override: true }, { ...opened, is_pc_override: null }).changes, { is_pc: null });
+  // The photo is large: its old value is not sent back, and it is only sent when it changed.
+  assert.deepEqual(employeeChanges(opened, { ...opened, avatar_url: '' }), { changes: { avatar_url: '' }, original: {} });
+});
+
+scenario('saving one field keeps what someone else changed in another field', db => {
+  const opened = listed(db, ana.id);
+  db.updateEmployee(ana.id, { status: 'disabled', job_title: 'Senior Employee' }, admin);
+  db.importEmployeePhotos([{ employee_id: ben.id, avatar_url: 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(120, 1)]).toString('base64') }], admin);
+  const saved = save(db, opened, { ...opened, department: 'Revenue' });
+  assert.deepEqual([saved.department, saved.status, saved.job_title, saved.avatar_url], ['Revenue', 'disabled', 'Senior Employee', PHOTO]);
+});
+
+scenario('two people changing the same field: the second save is refused and nothing of it is kept', db => {
+  const opened = listed(db, ana.id);
+  db.updateEmployee(ana.id, { department: 'Audit' }, admin);
+  assert.throws(() => save(db, opened, { ...opened, department: 'Revenue', job_title: 'Changed title' }),
+    error => error.status === 409 && /someone else changed the department while you were editing/.test(error.message));
+  assert.deepEqual([db.getProfile(ana.id).department, db.getProfile(ana.id).job_title], ['Audit', 'Employee']);
+  // Both chose the same value, or the form was opened again: nothing to protect.
+  assert.equal(save(db, opened, { ...opened, department: 'Audit' }).department, 'Audit');
+  const reopened = listed(db, ana.id);
+  assert.equal(save(db, reopened, { ...reopened, department: 'Revenue' }).department, 'Revenue');
+});
+
+scenario('records with missing details and pages opened before the update can still be saved', db => {
+  const state = structuredClone(db.exportState()), profile = state.users.find(u => u.id === ana.id).profile;
+  for (const field of ['updated_at', 'hire_date', 'date_of_birth', 'birthday', 'phone', 'region', 'timezone']) delete profile[field];
+  const old = new HRDatabase(state), opened = listed(old, ana.id);
+  const saved = save(old, opened, { ...opened, date_of_birth: '1990-02-03', birthday: '1990-02-03', phone: '555' });
+  assert.deepEqual([saved.date_of_birth, saved.birthday, saved.phone], ['1990-02-03', '1990-02-03', '555']);
+  // An older page sends everything and no original values.
+  assert.equal(old.updateEmployee(ana.id, { full_name: 'Synthetic Ana', department: 'Revenue', role: 'employee', status: 'active' }, admin).department, 'Revenue');
+  for (const original of [null, 'text', [], 7]) assert.equal(old.updateEmployee(ana.id, { department: 'Audit', original }, admin).department, 'Audit');
+  assert.ok(!('original' in old.getProfile(ana.id)));
+});
+
+// --- Temporary passwords ---
+scenario('the temporary password from HR cannot be kept as the personal one', db => {
+  assert.equal(db.requiresPasswordChange(ana.id), true);
+  for (const typed of ['', TEMPORARY]) for (const next of [TEMPORARY, ` ${TEMPORARY} `]) assert.throws(() => db.changePassword(ana.id, typed, next), /different from the one HR gave you/);
+  assert.equal(db.requiresPasswordChange(ana.id), true);
+  assert.equal(db.changePassword(ana.id, '', 'A-Personal-Password-552!'), true);
+  assert.equal(db.requiresPasswordChange(ana.id), false);
+  assert.throws(() => db.changePassword(ana.id, 'A-Personal-Password-552!', 'A-Personal-Password-552!'), /different from your current one/);
+  assert.ok(verifyPassword('A-Personal-Password-552!', db.exportState().users.find(u => u.id === ana.id).passwordHash));
+});

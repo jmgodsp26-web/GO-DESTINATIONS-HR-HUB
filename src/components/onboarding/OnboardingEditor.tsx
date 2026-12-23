@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { GENERAL_ONBOARDING, ownerLabels } from '../../utils/onboarding';
 import { ONBOARDING_STAGES, ONBOARDING_OWNERS, type OnboardingTemplate, type OnboardingTemplateInput, type OnboardingTaskSpec, type OnboardingPlanView } from '../../types/onboarding';
-import type { UserProfile } from '../../types';
+import type { EmployeeEntry } from '../../types';
 
 export function TaskFields({ tasks, onChange }: { tasks: OnboardingTaskSpec[]; onChange: (tasks: OnboardingTaskSpec[]) => void }) {
   const update = (id: string, change: Partial<OnboardingTaskSpec>) => onChange(tasks.map(t => t.id === id ? { ...t, ...change } : t));
@@ -40,11 +40,11 @@ export function OnboardingEditor({ mode, template, templates, plan, employeeId, 
   const [employee, setEmployee] = useState(plan?.employee_id || employeeId || '');
   const [start, setStart] = useState(plan?.start_date || '');
   const [assignments, setAssignments] = useState(plan?.assignments || { hr: user?.id || '', manager: '', it: '' });
-  const [employees, setEmployees] = useState<UserProfile[]>([]), [loadError, setLoadError] = useState(''), [loaded, setLoaded] = useState(mode === 'template');
+  const [employees, setEmployees] = useState<EmployeeEntry[]>([]), [loadError, setLoadError] = useState(''), [loaded, setLoaded] = useState(mode === 'template');
   const [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const canLeave = useUnsavedChanges(dirty, busy);
   const close = () => { if (canLeave()) onClose(); };
-  async function loadEmployees() { setLoadError(''); try { setEmployees(await api.getAllEmployees()); setLoaded(true); } catch (e) { setLoadError((e as Error).message); } }
+  async function loadEmployees() { setLoadError(''); try { setEmployees(await api.getEmployeesWithoutPhotos()); setLoaded(true); } catch (e) { setLoadError((e as Error).message); } }
   useEffect(() => { if (mode !== 'template') void loadEmployees(); if (plan) setForm({ name: plan.name, welcome: plan.welcome, tasks: plan.tasks, description: '' }); }, []);
   function change(next: Partial<OnboardingTemplateInput>) { setForm(f => ({ ...f, ...next })); setDirty(true); }
   function selectEmployee(id: string) { setEmployee(id); const emp = employees.find(e => e.id === id); if (emp) setStart(emp.hire_date || emp.date_joined || ''); setDirty(true); }
