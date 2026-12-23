@@ -254,6 +254,9 @@ export const EmployeeManagement: React.FC = () => {
     }
   };
 
+  // The full list takes a moment. The row must already show what was just saved.
+  const showSaved = (saved: UserProfile) => setEmployees(list => list.map(row => row.id === saved.id ? { ...row, ...saved, is_pc: isProgramCoordinator(saved), is_pc_override: saved.is_pc ?? null } : row));
+
   // 2. Edit Employee Handler
   const handleUpdateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,9 +277,9 @@ export const EmployeeManagement: React.FC = () => {
         unsureSaves.current.set(id, { sent: [...(unsure?.sent || []), changes], password: Boolean(password || unsure?.password) });
         throw err.status ? err : new Error('The connection dropped, so your changes may not have been saved. Please press Save again.');
       });
-      unsureSaves.current.delete(id);
-      // The full list takes a moment. Opening this person again must already show what was just saved.
-      if (saved.id) setEmployees(list => list.map(row => row.id === id ? { ...row, ...saved, is_pc: isProgramCoordinator(saved), is_pc_override: saved.is_pc ?? null } : row));
+      if (saved.id) { unsureSaves.current.delete(id); showSaved(saved); }
+      // Saved, but the answer was cut off: the list may show the old details for a moment.
+      else unsureSaves.current.set(id, { sent: [...(unsure?.sent || []), changes], password: false });
       setEditingEmployee(null);
       setEditPassword('');
       void loadEmployees();
@@ -298,8 +301,9 @@ export const EmployeeManagement: React.FC = () => {
   const handleToggleStatus = async (emp: UserProfile) => {
     const newStatus: EmployeeStatus = emp.status === 'active' ? 'disabled' : 'active';
     try {
-      await api.updateEmployee(emp.id, { status: newStatus });
-      await loadEmployees();
+      const saved = await api.updateEmployee(emp.id, { status: newStatus });
+      if (saved.id) showSaved(saved);
+      void loadEmployees();
       showToast({
         type: 'info',
         title: 'Account Status Changed',
@@ -309,8 +313,9 @@ export const EmployeeManagement: React.FC = () => {
       showToast({
         type: 'error',
         title: 'Update Failed',
-        message: err.message || 'Failed to change employee status.',
+        message: err.status ? err.message : 'The connection dropped, so the change may not have been saved. Please check the status in the list.',
       });
+      if (!(err.status < 500)) void loadEmployees();
     }
   };
 
@@ -1510,6 +1515,7 @@ export const EmployeeManagement: React.FC = () => {
                       onClick={() => {
                         // The saved record, not the unsaved form: the window says whether the account is active.
                         const empToDelete = employees.find(e => e.id === editingEmployee.id) ?? openedEmployee;
+                        if (unsureSaves.current.has(editingEmployee.id)) void loadEmployees();
                         setEditingEmployee(null);
                         setDeletingEmployee(empToDelete);
                       }}

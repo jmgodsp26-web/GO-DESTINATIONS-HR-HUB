@@ -693,7 +693,8 @@ export class HRDatabase {
     const previousCalendar = employeeCalendar(user.profile);
     updates = { ...updates, holiday_calendar: updates.holiday_calendar ?? previousCalendar.country,
       holiday_region: updates.holiday_region ?? (updates.holiday_calendar !== undefined && updates.holiday_calendar !== previousCalendar.country ? '' : previousCalendar.region) };
-    validateProfileStorage({ ...user.profile, ...updates });
+    // An empty detail that was already stored must not block saving something else.
+    validateProfileStorage({ ...Object.fromEntries(Object.entries(user.profile).filter(([, value]) => value !== null)), ...updates });
     const previousRole = user.profile.role;
     const previousStatus = user.profile.status;
 

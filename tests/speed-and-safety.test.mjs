@@ -228,6 +228,10 @@ scenario('records with missing details and pages opened before the update can st
   const old = new HRDatabase(state), opened = listed(old, ana.id);
   const saved = save(old, opened, { ...opened, date_of_birth: '1990-02-03', birthday: '1990-02-03', phone: '555' });
   assert.deepEqual([saved.date_of_birth, saved.birthday, saved.phone], ['1990-02-03', '1990-02-03', '555']);
+  // A detail stored as nothing at all does not block other changes.
+  const empty = structuredClone(state); Object.assign(empty.users.find(u => u.id === ana.id).profile, { timezone: null, phone: null, date_of_birth: null });
+  const blank = new HRDatabase(empty), form = listed(blank, ana.id);
+  assert.equal(save(blank, form, { ...form, job_title: 'Senior Employee' }).job_title, 'Senior Employee');
   // An older page sends everything and no original values.
   assert.equal(old.updateEmployee(ana.id, { full_name: 'Synthetic Ana', department: 'Revenue', role: 'employee', status: 'active' }, admin).department, 'Revenue');
   for (const original of [null, 'text', [], 7]) assert.equal(old.updateEmployee(ana.id, { department: 'Audit', original }, admin).department, 'Audit');
