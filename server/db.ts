@@ -649,17 +649,21 @@ export class HRDatabase {
 
   /**
    * The edit form sends what each changed field was when the form was opened. If
-   * someone else has changed one of those fields since, nothing is saved.
+   * someone else has changed one of those fields since, nothing is saved. After a
+   * save whose answer was lost, it also sends the values it tried to save then:
+   * finding one of those is HR's own change, not someone else's.
    */
-  private assertNotChangedMeanwhile(profile: UserProfile, { original, ...changes }: Record<string, unknown>) {
+  private assertNotChangedMeanwhile(profile: UserProfile, { original, sent_before, ...changes }: Record<string, unknown>) {
     if (!original || typeof original !== 'object') return;
     const calendar = employeeCalendar(profile);
     const current = { ...profile, holiday_calendar: calendar.country, holiday_region: calendar.region } as unknown as Record<string, unknown>;
     // An email address is stored in lower case, however it was typed.
     if (typeof changes.email === 'string') changes.email = changes.email.trim().toLowerCase();
     const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
+    const own = (field: string) => { const values = sent_before && typeof sent_before === 'object' && Object.hasOwn(sent_before, field) ? (sent_before as Record<string, unknown>)[field] : []; return Array.isArray(values) ? values : []; };
     const fields = EDITABLE_PROFILE_FIELDS.filter(field => field in changes && Object.hasOwn(original, field)
-      && !same(current[field], (original as Record<string, unknown>)[field]) && !same(current[field], changes[field]));
+      && !same(current[field], (original as Record<string, unknown>)[field]) && !same(current[field], changes[field])
+      && !own(field).some(value => same(current[field], value)));
     if (!fields.length) return;
     const names = [...new Set(fields.map(field => CHANGED_FIELD_NAMES[field] || field.replaceAll('_', ' ')))];
     throw Object.assign(new Error(`Nothing was saved: someone else changed the ${names.join(', ')} while you were editing. Close this window and open it again to see the latest details.`), { status: 409 });
@@ -667,7 +671,7 @@ export class HRDatabase {
 
   public updateEmployee(
     employeeId: string,
-    updates: Partial<UserProfile> & { password?: string; original?: unknown },
+    updates: Partial<UserProfile> & { password?: string; original?: unknown; sent_before?: unknown },
     adminUser: UserProfile
   ): UserProfile {
     const user = this.users.find((u) => u.id === employeeId);

@@ -12,7 +12,7 @@ import { PageHeading } from '../common/WorkspaceUI';
 import { prepareProfilePhoto, normalizeProfilePhoto } from '../../utils/profilePhoto';
 import { employeeReportCsv } from '../../utils/employeeReport';
 import { employeeCalendar } from '../../utils/employeeCalendar';
-import { continueFromLatest, employeeChanges, type EmployeeChanges } from '../../utils/employeeChanges';
+import { employeeChanges, type EmployeeChanges } from '../../utils/employeeChanges';
 import { coordinatorFromRole, coordinatorOverride, coordinatorSetting, isProgramCoordinator, type CoordinatorSetting } from '../../utils/programCoordinator';
 import { motion } from 'motion/react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -134,18 +134,26 @@ export const EmployeeManagement: React.FC = () => {
   const [isPhotoProcessing, setIsPhotoProcessing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // The edit form takes no typing while it saves. Afterwards HR continues where they were.
+  const focusBeforeSave = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (isSubmitting) return;
+    focusBeforeSave.current?.focus({ preventScroll: true });
+    focusBeforeSave.current = null;
+  }, [isSubmitting]);
 
   const editDirty = Boolean(editingEmployee && (editPassword || JSON.stringify(editingEmployee) !== JSON.stringify(openedEmployee)));
   const canCloseForm = useUnsavedChanges(editDirty || (isAddModalOpen && JSON.stringify(newEmployee) !== initialNew.current), isSubmitting || isPhotoProcessing || isDeleting);
   const closeAdd = () => { if (canCloseForm()) setIsAddModalOpen(false); };
   // Saves whose answer never came, by employee: they may or may not have been stored.
-  const unsureSaves = useRef(new Map<string, { sent: EmployeeChanges; sameForm: boolean }>());
-  const openEdit = (employee: UserProfile) => {
-    const unsure = unsureSaves.current.get(employee.id);
-    if (unsure) unsure.sameForm = false;
-    setEditingEmployee({ ...employee }); setOpenedEmployee(employee); setEditPassword(''); setFormError(null);
+  const unsureSaves = useRef(new Map<string, { sent: EmployeeChanges[]; password: boolean }>());
+  const openEdit = (employee: UserProfile) => { setEditingEmployee({ ...employee }); setOpenedEmployee(employee); setEditPassword(''); setFormError(null); };
+  const closeEdit = () => {
+    if (!canCloseForm()) return;
+    // Without an answer to the last save, the list may still show the old details.
+    if (editingEmployee && unsureSaves.current.has(editingEmployee.id)) void loadEmployees();
+    setEditingEmployee(null); setEditPassword('');
   };
-  const closeEdit = () => { if (canCloseForm()) { setEditingEmployee(null); setEditPassword(''); } };
   const focusedEmployee = employees.find(e => e.id === employeeId);
   const latestLoad = useRef(0);
   const loadEmployees = useCallback(async () => {
@@ -238,7 +246,7 @@ export const EmployeeManagement: React.FC = () => {
         sick_leave_days: policyDefaults.sick,
         role: 'employee',
       });
-      await loadEmployees();
+      void loadEmployees();
     } catch (err: any) {
       setFormError(err.message || 'Failed to create employee record.');
     } finally {
@@ -249,45 +257,38 @@ export const EmployeeManagement: React.FC = () => {
   // 2. Edit Employee Handler
   const handleUpdateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingEmployee || !openedEmployee || isPhotoProcessing) return;
+    if (!editingEmployee || !openedEmployee || isPhotoProcessing || isSubmitting) return;
+    focusBeforeSave.current = document.activeElement as HTMLElement | null;
     setFormError(null);
     setIsSubmitting(true);
 
     try {
-      const id = editingEmployee.id;
-      let opened = openedEmployee, edited = { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) };
-      const unsure = unsureSaves.current.get(id);
-      if (unsure) {
-        const list = await loadEmployeesInTime(), latest = list?.find(row => row.id === id);
-        if (!latest) throw new Error(list ? 'This employee record is no longer available.' : 'Could not check whether your last save went through. Please check your connection and press Save again.');
-        ({ opened, edited } = continueFromLatest(opened, edited, latest, unsure.sent, unsure.sameForm));
-        setOpenedEmployee(opened); setEditingEmployee(edited);
-        unsureSaves.current.delete(id);
-      }
-      const { changes, original } = employeeChanges(opened, edited);
+      const id = editingEmployee.id, unsure = unsureSaves.current.get(id);
+      const edited = { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) };
+      const values = employeeChanges(openedEmployee, edited, unsure?.sent);
       const password = editPassword.trim();
-      if (Object.keys(changes).length || password) {
-        const saved = await api.updateEmployee(id, { ...changes, original, ...(password ? { password } : {}) }).catch((err: any) => {
-          if (!(err.status < 500)) unsureSaves.current.set(id, { sent: changes, sameForm: true });
-          throw err instanceof TypeError ? new Error('The connection dropped while saving. Press Save again: the app first checks what was saved.') : err;
-        });
-        // The full list takes a moment. Opening this person again must already show what was just saved.
-        setEmployees(list => list.map(row => row.id === id ? { ...row, ...saved, is_pc: isProgramCoordinator(saved), is_pc_override: saved.is_pc ?? null } : row));
-      }
+      if (!Object.keys(values.changes).length && !password && !unsure) { setEditingEmployee(null); setEditPassword(''); return; }
+      const { changes, ...compare } = values;
+      const saved = await api.updateEmployee(id, { ...changes, ...compare, ...(password ? { password } : {}) }).catch((err: any) => {
+        if (err.status < 500) throw err; // a clear answer: nothing was saved
+        unsureSaves.current.set(id, { sent: [...(unsure?.sent || []), changes], password: Boolean(password || unsure?.password) });
+        throw err.status ? err : new Error('The connection dropped, so your changes may not have been saved. Please press Save again.');
+      });
+      unsureSaves.current.delete(id);
+      // The full list takes a moment. Opening this person again must already show what was just saved.
+      if (saved.id) setEmployees(list => list.map(row => row.id === id ? { ...row, ...saved, is_pc: isProgramCoordinator(saved), is_pc_override: saved.is_pc ?? null } : row));
       setEditingEmployee(null);
       setEditPassword('');
-      if (!Object.keys(changes).length && !password && !unsure) return;
       void loadEmployees();
       showToast({
         type: 'success',
         title: 'Profile Updated',
-        message: `${edited.full_name}'s record ${password ? '(and password) ' : ''}has been updated successfully.`,
+        message: `${edited.full_name}'s record ${password ? '(and password) ' : ''}has been updated successfully.${unsure?.password && !password ? ' The password you entered before may also have been saved. Set it again if you are not sure.' : ''}`,
       });
     } catch (err: any) {
       setFormError(err.message || 'Failed to update employee.');
       // Someone else changed this record: load the latest before HR can open it again.
       if (err.status === 409) await loadEmployeesInTime();
-      else if (unsureSaves.current.has(editingEmployee.id)) void loadEmployees();
     } finally {
       setIsSubmitting(false);
     }
@@ -380,7 +381,7 @@ export const EmployeeManagement: React.FC = () => {
         message: `${selectedLeaveTypeToAdjust} balance updated${historicalUsage ? "; historical usage recorded" : ""}.`,
       });
       setAdjustingBalanceEmployee(null);
-      await loadEmployees();
+      void loadEmployees();
     } catch (err: any) {
       setFormError(err.message || 'Failed to adjust balance.');
     } finally {
@@ -1122,7 +1123,7 @@ export const EmployeeManagement: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleUpdateEmployee} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleUpdateEmployee} inert={isSubmitting} className="p-6 space-y-4 text-xs">
               {/* Profile Photo Change Field */}
               <div className="flex items-center space-x-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
                 <div className="relative">

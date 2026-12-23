@@ -65,15 +65,15 @@ export const FirstTimePasswordModal: React.FC = () => {
     <div className="go-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="go-surface bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200/90 overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Header Banner */}
-        <div className="bg-gradient-to-r from-[#3A5D83] to-[#263E58] p-6 text-white text-center relative">
-          <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center mx-auto mb-3 shadow-xs">
-            <KeyRound className="w-6 h-6 text-white" />
+        <div className="px-6 pt-6 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-[#3A5D83]/10 border border-[#3A5D83]/20 flex items-center justify-center mx-auto mb-3 shadow-xs">
+            <KeyRound className="w-6 h-6 text-[#3A5D83]" />
           </div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight">
             Create Your Personal Password
           </h2>
-          <p className="text-xs text-white/80 mt-1 max-w-xs mx-auto">
-            Welcome to GO Destinations, <span className="font-semibold text-white">{user.full_name}</span>!
+          <p className="text-xs text-slate-600 mt-1 max-w-xs mx-auto">
+            Welcome to GO Destinations, <span className="font-semibold text-slate-900">{user.full_name}</span>!
           </p>
         </div>
 

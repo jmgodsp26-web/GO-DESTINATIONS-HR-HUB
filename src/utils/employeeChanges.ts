@@ -40,30 +40,23 @@ export type EmployeeChanges = { [K in keyof FormValues]?: FormValues[K] };
  * Only what HR changed on the form, so saving never puts back an older value of
  * another field. `original` holds what those fields were when the form opened:
  * the server refuses the save if someone else changed one of them since.
+ *
+ * `unsure` holds earlier saves of this person whose answer never came: each may or
+ * may not have been stored. Their fields are always sent again, as the form shows
+ * them now. `sent_before` tells the server that those values were HR's own.
  */
-export function employeeChanges(opened: UserProfile, edited: UserProfile): { changes: EmployeeChanges; original: Record<string, unknown> } {
+export function employeeChanges(opened: UserProfile, edited: UserProfile, unsure: EmployeeChanges[] = []): { changes: EmployeeChanges; original: Record<string, unknown>; sent_before?: Record<string, unknown[]> } {
   const before = formValues(opened), after = formValues(edited);
-  const fields = (Object.keys(after) as (keyof FormValues)[]).filter(field => before[field] !== after[field]);
+  const fields = (Object.keys(after) as (keyof FormValues)[]).filter(field => before[field] !== after[field] || unsure.some(sent => field in sent));
   // An older record may not have its own holiday calendar yet: compare the one that applies.
   const stored = { ...opened, holiday_calendar: before.holiday_calendar, holiday_region: before.holiday_region, is_pc: before.is_pc } as unknown as Record<string, unknown>;
+  const compared = fields.filter(field => field !== 'avatar_url'); // the photo is too large to send twice
+  const sentBefore = compared.filter(field => unsure.some(sent => field in sent))
+    .map(field => [field, unsure.filter(sent => field in sent).map(sent => sent[field] ?? null)]);
   return {
-    changes: Object.fromEntries(fields.map(field => [field, after[field]])),
-    original: Object.fromEntries(fields.filter(field => field !== 'avatar_url').map(field => [field, stored[field] ?? null])),
+    // A detail that was never filled in is sent as empty, so that it is really put back.
+    changes: Object.fromEntries(fields.map(field => [field, after[field] === undefined ? '' : after[field]])),
+    original: Object.fromEntries(compared.map(field => [field, stored[field] ?? null])),
+    ...(sentBefore.length ? { sent_before: Object.fromEntries(sentBefore) } : {}),
   };
-}
-
-/**
- * After a save whose answer never came: it may or may not have been stored. Keeps
- * what HR has on the form, takes everything else from the latest record, and
- * treats values HR sent itself as HR's own. A field someone else changed keeps
- * its old value in `opened`, so the server still refuses to overwrite it.
- */
-export function continueFromLatest<T extends UserProfile>(opened: T, edited: T, latest: T, sent: EmployeeChanges, sameForm: boolean): { opened: T; edited: T } {
-  const before = formValues(opened), after = formValues(edited), now = formValues(latest);
-  const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
-  // On the same form, a field put back to its first value is a change to what was sent.
-  const kept = (Object.keys(after) as (keyof FormValues)[]).filter(field => !same(before[field], after[field]) || (sameForm && field in sent));
-  const fromOthers = kept.filter(field => !same(now[field], before[field]) && !(field in sent && same(now[field], sent[field])));
-  const pick = (values: FormValues, fields: (keyof FormValues)[]) => Object.fromEntries(fields.map(field => [field === 'is_pc' ? 'is_pc_override' : field, values[field]]));
-  return { opened: { ...latest, ...pick(before, fromOthers) }, edited: { ...latest, ...pick(after, kept) } };
 }

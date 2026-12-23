@@ -980,7 +980,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                                 </span>
                               )}
                             </div>
-                            {otherShiftOf(shift.employee_id) && <div className="text-[12px] text-amber-800 mt-0.5">⚠️ {otherShiftOf(shift.employee_id)}. Approving this shift too gives a second holiday credit.</div>}
+                            {otherShiftOf(shift.employee_id) && <div className="text-[12px] text-amber-800 mt-0.5">⚠️ {otherShiftOf(shift.employee_id)}. Working both gives two holiday credits for one day.</div>}
                           </div>
                         </div>
 
@@ -1456,7 +1456,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                         <div>
                           <p className="font-bold text-amber-800">Another holiday on the same day</p>
                           <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
-                            <strong>{empStatus.employee_name}</strong>: {empStatus.other_shift}. A second shift would give a second holiday credit for one day.
+                            <strong>{empStatus.employee_name}</strong>: {empStatus.other_shift}. Working both gives two holiday credits for one day.
                           </p>
                         </div>
                       </div>

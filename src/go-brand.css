@@ -1063,6 +1063,9 @@ button.go-row:hover .go-date-tile { transform: rotate(-6deg) scale(1.06); }
 .go-hd-close:hover { background: #FFFFFF1F; color: #fff; transform: rotate(90deg); }
 #holiday-detail-modal-card thead th { white-space: nowrap; }
 @media (max-width: 640px) {
+  /* Warnings can fill the whole window on a phone: scroll all of it, not just the list below them. */
+  #holiday-detail-modal-card { overflow-y: auto; }
+  #holiday-detail-modal-card > * { flex-shrink: 0; }
   .go-hd-head { padding: 16px; }
   .go-polished .go-hd-head .go-hd-title, .go-hd-head .go-hd-title { font-size: 20px; white-space: normal; }
   .go-hd-actions { width: 100%; justify-content: flex-start; }

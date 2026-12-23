@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { HRDatabase, verifyPassword } from '../server/db.ts';
 import { visibleCoverage } from '../server/coverage.ts';
 import { administrationDashboard, personalDashboard } from '../server/dashboard.ts';
-import { continueFromLatest, employeeChanges } from '../src/utils/employeeChanges.ts';
+import { employeeChanges } from '../src/utils/employeeChanges.ts';
+import { api } from '../src/services/api.ts';
 
 process.env.INITIAL_ADMIN_EMAIL = 'safety-admin@example.test';
 process.env.INITIAL_ADMIN_PASSWORD = 'Isolated-Safety-Temporary-552!';
@@ -113,7 +114,7 @@ scenario('leave requests and shifts neither store nor send a copy of the photo, 
 
 // --- Saving only what HR changed ---
 const listed = (db, id) => structuredClone(db.getAllEmployees().find(e => e.id === id));
-const save = (db, opened, edited) => { const { changes, original } = employeeChanges(opened, edited); return db.updateEmployee(opened.id, JSON.parse(JSON.stringify({ ...changes, original })), admin); };
+const save = (db, opened, edited, unsure) => { const { changes, ...compare } = employeeChanges(opened, edited, unsure); return db.updateEmployee(opened.id, JSON.parse(JSON.stringify({ ...changes, ...compare })), admin); };
 
 scenario('the edit form sends only the fields HR changed', db => {
   const opened = listed(db, ana.id);
@@ -171,33 +172,54 @@ scenario('a person’s own earlier save is never reported as someone else’s', 
   assert.throws(() => save(old, form, { ...form, holiday_calendar: 'Argentina', holiday_region: '' }), error => error.status === 409 && /holiday calendar/.test(error.message));
 });
 
-// The connection dropped during a save: it may or may not have been stored.
-const resume = (db, opened, edited, sent, sameForm = true) => {
-  const next = continueFromLatest(opened, edited, listed(db, opened.id), sent, sameForm);
-  return save(db, next.opened, next.edited);
-};
-scenario('after a dropped save HR can press Save again, correct a value or put it back', db => {
-  const opened = listed(db, ana.id), edited = { ...opened, status: 'disabled', phone: ' 111 ', email: 'Ana.New@Example.test' };
-  const { changes: sent } = employeeChanges(opened, edited);
-  save(db, opened, edited); // stored, but HR saw an error
-  const other = new HRDatabase(db.exportState()), again = new HRDatabase(db.exportState()), reopened = new HRDatabase(db.exportState());
-  assert.deepEqual(Object.values(continueFromLatest(opened, edited, listed(again, ana.id), sent, true)).map(e => [e.status, e.phone, e.email]), Array(2).fill(['disabled', '111', 'ana.new@example.test']));
-  // Put back to Active on the same form: the account must really become active again.
-  assert.deepEqual([db.getProfile(ana.id).status, resume(db, opened, { ...edited, status: 'active', phone: '112' }, sent).status, db.getProfile(ana.id).phone], ['disabled', 'active', '112']);
-  // Closed and opened again from a list that was not up to date yet: only what HR types now is saved.
-  assert.deepEqual((p => [p.phone, p.status])(resume(reopened, opened, { ...opened, phone: '113' }, sent, false)), ['113', 'disabled']);
-  // Someone else changed the same field after the dropped save: still refused. Their other changes are kept.
-  other.updateEmployee(ana.id, { phone: '999', job_title: 'Senior Employee' }, admin);
-  assert.throws(() => resume(other, opened, { ...edited, phone: '112' }, sent), error => error.status === 409 && /work phone/.test(error.message));
-  assert.equal(resume(other, opened, { ...edited, phone: '999' }, sent).job_title, 'Senior Employee');
+test('a list that is cut off while loading is an error, never an empty answer', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('[{"id":"1","full_na', { status: 200 }));
+  await assert.rejects(api.getAllEmployees(), /connection dropped while loading/);
+  await assert.rejects(api.getAnnouncements(), /connection dropped while loading/);
+  // The server did answer that this change went through.
+  await api.updateEmployee('1', { phone: '5' });
 });
 
-scenario('a dropped save that was not stored is sent again in full', db => {
-  const opened = listed(db, ana.id), edited = { ...opened, department: 'Revenue', is_pc_override: true };
-  const { changes: sent } = employeeChanges(opened, edited);
-  db.updateEmployee(ana.id, { job_title: 'Senior Employee' }, admin);
-  const saved = resume(db, opened, edited, sent);
-  assert.deepEqual([saved.department, saved.is_pc, saved.job_title], ['Revenue', true, 'Senior Employee']);
+// The connection dropped during a save: it may or may not have been stored.
+const sentBy = (opened, edited, unsure) => employeeChanges(opened, edited, unsure).changes;
+scenario('after a dropped save HR can press Save again, correct a value or put it back', db => {
+  const opened = listed(db, ana.id), edited = { ...opened, status: 'disabled', phone: ' 111 ', email: 'Ana.New@Example.test', date_of_birth: '1990-02-03', birthday: '1990-02-03', is_pc_override: true };
+  const unsure = [sentBy(opened, edited)];
+  for (const stored of [true, false]) {
+    const start = new HRDatabase(structuredClone(db.exportState())), copy = () => new HRDatabase(structuredClone(start.exportState()));
+    if (stored) save(start, opened, edited);
+    const again = save(copy(), opened, edited, unsure);
+    assert.deepEqual([again.status, again.phone, again.email, again.is_pc, again.date_of_birth], ['disabled', '111', 'ana.new@example.test', true, '1990-02-03']);
+    // Everything put back on the same form, or closed and opened from a list that is not up to date: what the form shows is what is stored.
+    const back = save(copy(), opened, { ...opened, phone: '113' }, unsure);
+    assert.deepEqual([back.status, back.phone, back.email, back.is_pc, back.date_of_birth || ''], ['active', '113', opened.email, undefined, opened.date_of_birth || '']);
+    // A second save drops too, and only the first one was stored.
+    const second = { ...edited, phone: '112', status: 'active' };
+    assert.deepEqual((p => [p.phone, p.status])(save(copy(), opened, { ...second, phone: '114' }, [...unsure, sentBy(opened, second, unsure)])), ['114', 'active']);
+    // Opened again from the latest list.
+    const latest = copy(), reopened = listed(latest, ana.id);
+    assert.deepEqual((p => [p.job_title, p.status])(save(latest, reopened, { ...reopened, job_title: 'Senior Employee' }, unsure)), ['Senior Employee', stored ? 'disabled' : 'active']);
+    // Someone else changed the same field after the dropped save: still refused. Their changes to other fields are kept.
+    const other = copy(); other.updateEmployee(ana.id, { phone: '999', department: 'Audit' }, admin);
+    assert.throws(() => save(other, opened, { ...edited, phone: '112' }, unsure), error => error.status === 409 && /work phone/.test(error.message));
+    assert.equal(other.getProfile(ana.id).phone, '999');
+    assert.equal(save(other, opened, { ...edited, phone: '999' }, unsure).department, 'Audit');
+  }
+  assert.ok(!('sent_before' in db.getProfile(ana.id)));
+  for (const sent_before of [null, 'text', [], { phone: '111' }, { phone: null }]) assert.throws(() => db.updateEmployee(ana.id, { phone: '5', original: { phone: 'other' }, sent_before }, admin), error => error.status === 409);
+});
+
+scenario('a dropped save never moves the holiday calendar of an older record', db => {
+  const state = structuredClone(db.exportState()), profile = state.users.find(u => u.id === ana.id).profile;
+  Object.assign(profile, { country: 'Philippines', region: 'Manila' }); delete profile.holiday_calendar; delete profile.holiday_region;
+  for (const stored of [true, false]) {
+    const old = new HRDatabase(structuredClone(state)), opened = listed(old, ana.id);
+    // The form keeps the calendar that applies when HR changes the country.
+    const edited = { ...opened, holiday_calendar: 'Philippines', holiday_region: 'Manila', country: 'Canada' };
+    if (stored) save(old, opened, edited);
+    const saved = save(old, opened, edited, [sentBy(opened, edited)]);
+    assert.deepEqual([saved.country, saved.holiday_calendar, saved.holiday_region], ['Canada', 'Philippines', 'Manila']);
+  }
 });
 
 scenario('records with missing details and pages opened before the update can still be saved', db => {

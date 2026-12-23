@@ -49,7 +49,11 @@ async function send<T>(endpoint: string, options: RequestInit = {}): Promise<T> 
     headers,
   });
 
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(() => {
+    // Half a page of information is not usable. A change that was answered did go through.
+    if (response.ok && (options.method || 'GET').toUpperCase() === 'GET') throw new Error('The connection dropped while loading. Please try again.');
+    return {};
+  });
 
   if (!response.ok) {
     if (response.status === 401) {
@@ -324,10 +328,11 @@ export const api = {
   },
 
   /** `original` holds what the changed fields were when editing began, so another person's change is not overwritten. */
-  async updateEmployee(id: string, updates: Omit<Partial<UserProfile>, 'is_pc'> & { is_pc?: boolean | null; password?: string; original?: Record<string, unknown> }): Promise<UserProfile> {
+  async updateEmployee(id: string, updates: Omit<Partial<UserProfile>, 'is_pc'> & { is_pc?: boolean | null; password?: string; original?: Record<string, unknown>; sent_before?: Record<string, unknown[]> }): Promise<UserProfile> {
     return request<UserProfile>(`/api/employees/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
+      signal: AbortSignal.timeout?.(60000), // no answer after a minute counts as a dropped connection
     });
   },
 
