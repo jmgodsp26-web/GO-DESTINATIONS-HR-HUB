@@ -2625,7 +2625,6 @@ export class HRDatabase {
         details = rejectedShift ? 'Shift request rejected' : 'Leave request rejected';
       }
       const otherShift = otherShiftOf(emp.id);
-      if (otherShift) details = details ? `${details} • ${otherShift}` : otherShift;
 
       return {
         employee_id: emp.id,

@@ -19,7 +19,8 @@ export function visibleCoverage(coverage: HolidayStaffingCoverage, user: UserPro
     is_half_day: r.is_half_day, half_day_period: r.half_day_period,
     leave_type: r.leave_type ? 'Out of Office' : undefined,
   };
-  const record = (r: any) => r.employee_id === user.id ? r : {
+  const own = ({ other_shift: _hrOnly, ...r }: any) => r;
+  const record = (r: any) => r.employee_id === user.id ? own(r) : {
     employee_id: r.employee_id, employee_name: r.employee_name, employee_email: '', department: r.department,
     job_title: r.job_title, avatar_url: r.avatar_url, is_pc: r.is_pc,
     status: r.status, status_label: r.status_label,

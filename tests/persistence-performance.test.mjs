@@ -338,6 +338,12 @@ test('a cookie naming no stored session reads only the marker and that session, 
   }
 });
 
+test('an onboarding file asks an unknown session to sign in instead of failing', async () => {
+  const f = fixture(), id = '00000000-0000-4000-8000-000000000009', path = `/onboarding/files/${id}`;
+  f.documents.set(`hr_v2_onboardingFiles/${id}`, { id, plan_id: 'p', task_id: 't', name: 'synthetic.pdf' });
+  assert.equal(await transactFirestore(f.firestore, async db => ({ result: db.getUserByToken('gone'), commit: false }), { readPlan: readPlanFor('GET', path, 'gone'), authSessionId: hash('gone'), onboardingFileId: id }), null);
+});
+
 test('a valid session keeps the same reads when the session check is enabled', async () => {
   const f = fixture(), token = 'synthetic-session-0';
   await transactFirestore(f.firestore, async db => ({ result: db.getLeaveBalances(db.getUserByToken(token).id), commit: true }),
@@ -462,6 +468,13 @@ test('an announcement picture loads that one picture, not the whole database', a
   assert.equal(result.name, 'synthetic.png');
   assert.deepEqual(f.reads.sort(), ['hr_v2_announcements', `hr_v2_announcementImages/${image}`, 'hr_v2_meta/state', `hr_v2_sessions/${hash(token)}`, 'hr_v2_users'].sort());
   assert.deepEqual(f.writes, []);
+});
+
+test('a very long address is handled at once', () => {
+  // Work that grows with the square of the length would take far longer than a second here.
+  const path = `/x${'/'.repeat(200000)}a`, started = performance.now();
+  readPlanFor('GET', path, 't'); writeTablesFor('POST', path); ownTablesFor('GET', path); leaveEmployeeIdFor('POST', path, {});
+  assert.ok(performance.now() - started < 1000);
 });
 
 test('only personal notification and announcement routes are limited to one person’s rows', () => {

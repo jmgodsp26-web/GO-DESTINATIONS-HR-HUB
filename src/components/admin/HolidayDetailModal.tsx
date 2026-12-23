@@ -46,6 +46,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
   const { showToast: showGlobalToast } = useToast();
   const photoOf = (employeeId: string) => (coverage.all_employee_statuses.find(person => person.employee_id === employeeId)?.avatar_url
     || [...coverage.working_shifts, ...coverage.pending_shifts].find(shift => shift.employee_id === employeeId)?.employee_avatar)?.trim();
+  const otherShiftOf = (employeeId: string) => coverage.all_employee_statuses.find(person => person.employee_id === employeeId)?.other_shift;
   const [activeTab, setActiveTab] = useState<
     'working' | 'leave' | 'pending' | 'roster'
   >('working');
@@ -294,6 +295,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
         details = `${emp.leave_request.leave_type} (${emp.leave_request.start_date} to ${emp.leave_request.end_date})`;
         approvedBy = emp.leave_request.reviewed_by_name || 'Admin';
       }
+      if (emp.other_shift) details = [details, emp.other_shift].filter(Boolean).join(' • ');
 
       return csvRow([emp.employee_id, emp.employee_name, emp.employee_email, emp.department, emp.job_title, emp.is_pc ? 'YES (PC)' : 'NO', emp.status_label, details, approvedBy]);
     });
@@ -600,8 +602,8 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-6 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
-          <div className="flex space-x-1">
+        <div className="px-6 border-b border-slate-200 bg-white flex items-center justify-between shrink-0 overflow-x-auto">
+          <div className="flex space-x-1 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
             <button
               id="tab-who-is-working"
               onClick={() => setActiveTab('working')}
@@ -978,6 +980,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                                 </span>
                               )}
                             </div>
+                            {otherShiftOf(shift.employee_id) && <div className="text-[12px] text-amber-800 mt-0.5">⚠️ {otherShiftOf(shift.employee_id)}. Approving this shift too gives a second holiday credit.</div>}
                           </div>
                         </div>
 
@@ -1286,7 +1289,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                               </td>
 
                               <td className="py-3 px-4 text-slate-600 text-xs">
-                                {emp.details || '—'}
+                                {[emp.details, emp.other_shift].filter(Boolean).join(' • ') || '—'}
                               </td>
 
                               <td className="py-3 px-4 text-right">

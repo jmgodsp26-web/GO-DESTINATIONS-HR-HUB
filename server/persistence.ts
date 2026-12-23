@@ -231,7 +231,7 @@ async function runTransaction<T>(firestore: Firestore, operation: Operation<T>, 
           : snapshots[i].docs.map(doc => doc.data());
       });
       if (requestedFile?.exists) {
-        const index = before.onboardingFiles!.findIndex(f => f.id === requestedFile.id);
+        const index = before.onboardingFiles?.findIndex(f => f.id === requestedFile.id) ?? -1;
         if (index >= 0) before.onboardingFiles![index] = requestedFile.data() as any;
       }
     } else if (snapshots.some(snapshot => !snapshot.empty)) {

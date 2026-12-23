@@ -7,8 +7,8 @@ function formValues(employee: UserProfile) {
   const calendar = employeeCalendar(employee);
   const started = employee.hire_date || employee.date_joined, born = employee.date_of_birth || employee.birthday;
   return {
-    full_name: employee.full_name,
-    email: employee.email,
+    full_name: text(employee.full_name),
+    email: text(employee.email).toLowerCase(), // as it is stored
     phone: text(employee.phone),
     personal_email: text(employee.personal_email),
     personal_phone: text(employee.personal_phone),
@@ -17,11 +17,11 @@ function formValues(employee: UserProfile) {
     emergency_contact_phone: text(employee.emergency_contact_phone),
     emergency_contact_relationship: text(employee.emergency_contact_relationship),
     department: employee.department,
-    job_title: employee.job_title,
+    job_title: text(employee.job_title),
     country: employee.country || '',
     holiday_calendar: calendar.country,
     holiday_region: calendar.region,
-    region: employee.region || '',
+    region: text(employee.region),
     timezone: employee.timezone || '',
     avatar_url: employee.avatar_url,
     hire_date: started,
@@ -50,4 +50,20 @@ export function employeeChanges(opened: UserProfile, edited: UserProfile): { cha
     changes: Object.fromEntries(fields.map(field => [field, after[field]])),
     original: Object.fromEntries(fields.filter(field => field !== 'avatar_url').map(field => [field, stored[field] ?? null])),
   };
+}
+
+/**
+ * After a save whose answer never came: it may or may not have been stored. Keeps
+ * what HR has on the form, takes everything else from the latest record, and
+ * treats values HR sent itself as HR's own. A field someone else changed keeps
+ * its old value in `opened`, so the server still refuses to overwrite it.
+ */
+export function continueFromLatest<T extends UserProfile>(opened: T, edited: T, latest: T, sent: EmployeeChanges, sameForm: boolean): { opened: T; edited: T } {
+  const before = formValues(opened), after = formValues(edited), now = formValues(latest);
+  const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
+  // On the same form, a field put back to its first value is a change to what was sent.
+  const kept = (Object.keys(after) as (keyof FormValues)[]).filter(field => !same(before[field], after[field]) || (sameForm && field in sent));
+  const fromOthers = kept.filter(field => !same(now[field], before[field]) && !(field in sent && same(now[field], sent[field])));
+  const pick = (values: FormValues, fields: (keyof FormValues)[]) => Object.fromEntries(fields.map(field => [field === 'is_pc' ? 'is_pc_override' : field, values[field]]));
+  return { opened: { ...latest, ...pick(before, fromOthers) }, edited: { ...latest, ...pick(after, kept) } };
 }

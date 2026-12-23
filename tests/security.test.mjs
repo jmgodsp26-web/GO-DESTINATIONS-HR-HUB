@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HRDatabase } from '../server/db.ts';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 
@@ -78,6 +78,11 @@ test('HTTP security headers, asset boundaries, persisted throttling and office l
     }
     // Sign-in addresses only accept a sign-in: opening one as a page never reaches the database.
     for(const path of ['/api/auth/login','/api/auth/logout','/API/auth/reset-password/']) assert.equal((await fetch(`http://127.0.0.1:${port}${path}`,{headers:{Cookie:'__session=invented'}})).status,404,path);
+    // Proof: with an unreadable database those still answer 404, while a sign-in cannot.
+    const store=await readFile(dir+'/store.json');await writeFile(dir+'/store.json','unreadable');
+    for(const path of ['/api/auth/login','/api/auth/logout','/API/auth/reset-password/']) for(const method of ['GET','PUT']) assert.equal((await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{'Content-Type':'application/json',Cookie:'__session=invented'}})).status,404,path);
+    assert.equal((await login('anyone@example.test')).status,503);
+    await writeFile(dir+'/store.json',store);
     const raced = await Promise.all(Array.from({length:21},()=>login('concurrent@example.test')));
     assert.equal(raced.filter(r=>r.status===401).length,20);
     assert.equal(raced.filter(r=>r.status===429).length,1);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { HRDatabase, verifyPassword } from '../server/db.ts';
 import { visibleCoverage } from '../server/coverage.ts';
 import { administrationDashboard, personalDashboard } from '../server/dashboard.ts';
-import { employeeChanges } from '../src/utils/employeeChanges.ts';
+import { continueFromLatest, employeeChanges } from '../src/utils/employeeChanges.ts';
 
 process.env.INITIAL_ADMIN_EMAIL = 'safety-admin@example.test';
 process.env.INITIAL_ADMIN_PASSWORD = 'Isolated-Safety-Temporary-552!';
@@ -60,13 +60,14 @@ scenario('someone working another holiday that day is not counted here, but HR i
   const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada', 'Canada holiday');
   assign(db, ana, philippines); assign(db, ben, philippines, 'Pending');
   const statuses = db.getHolidayStaffingCoverage(canada.id).all_employee_statuses, of = id => statuses.find(s => s.employee_id === id);
-  assert.equal(of(ana.id).other_shift, "Working New Year's Day (Philippines) on the same day"); assert.equal(of(ana.id).details, of(ana.id).other_shift);
+  assert.equal(of(ana.id).other_shift, "Working New Year's Day (Philippines) on the same day"); assert.equal(of(ana.id).details, undefined);
   assert.equal(of(ben.id).other_shift, "Asked to work New Year's Day (Philippines) on the same day");
   assert.ok(!('other_shift' in of(admin.id)));
   assert.ok(db.getHolidayStaffingCoverage(philippines.id).all_employee_statuses.every(s => !('other_shift' in s)));
   // Colleagues who are not in HR do not receive it.
   const seen = visibleCoverage(db.getHolidayStaffingCoverage(canada.id), db.getProfile(ben.id)).all_employee_statuses.find(s => s.employee_id === ana.id);
   assert.ok(!JSON.stringify(seen).includes('same day'));
+  for (const viewer of [ana.id, ben.id]) assert.ok(!JSON.stringify(visibleCoverage(db.getHolidayStaffingCoverage(canada.id), db.getProfile(viewer))).includes('same day'), 'not on their own row either');
 });
 
 scenario('an old shift saved without a holiday follows the date only when one holiday is on it', async db => {
@@ -161,11 +162,42 @@ scenario('a person’s own earlier save is never reported as someone else’s', 
   // An older record without a holiday calendar gets one from any save. That is not a change by someone.
   const state = structuredClone(db.exportState()), profile = state.users.find(u => u.id === ana.id).profile;
   delete profile.holiday_calendar; delete profile.holiday_region;
+  const direct = new HRDatabase(state), first = listed(direct, ana.id);
+  assert.equal(save(direct, first, { ...first, holiday_calendar: 'Canada', holiday_region: '' }).holiday_calendar, 'Canada', 'no other save in between');
   const old = new HRDatabase(state), form = listed(old, ana.id);
   old.updateEmployee(ana.id, { phone: '777' }, admin);
   assert.equal(save(old, form, { ...form, holiday_calendar: 'Canada', holiday_region: '' }).holiday_calendar, 'Canada');
   // A real change of the calendar is still noticed.
   assert.throws(() => save(old, form, { ...form, holiday_calendar: 'Argentina', holiday_region: '' }), error => error.status === 409 && /holiday calendar/.test(error.message));
+});
+
+// The connection dropped during a save: it may or may not have been stored.
+const resume = (db, opened, edited, sent, sameForm = true) => {
+  const next = continueFromLatest(opened, edited, listed(db, opened.id), sent, sameForm);
+  return save(db, next.opened, next.edited);
+};
+scenario('after a dropped save HR can press Save again, correct a value or put it back', db => {
+  const opened = listed(db, ana.id), edited = { ...opened, status: 'disabled', phone: ' 111 ', email: 'Ana.New@Example.test' };
+  const { changes: sent } = employeeChanges(opened, edited);
+  save(db, opened, edited); // stored, but HR saw an error
+  const other = new HRDatabase(db.exportState()), again = new HRDatabase(db.exportState()), reopened = new HRDatabase(db.exportState());
+  assert.deepEqual(Object.values(continueFromLatest(opened, edited, listed(again, ana.id), sent, true)).map(e => [e.status, e.phone, e.email]), Array(2).fill(['disabled', '111', 'ana.new@example.test']));
+  // Put back to Active on the same form: the account must really become active again.
+  assert.deepEqual([db.getProfile(ana.id).status, resume(db, opened, { ...edited, status: 'active', phone: '112' }, sent).status, db.getProfile(ana.id).phone], ['disabled', 'active', '112']);
+  // Closed and opened again from a list that was not up to date yet: only what HR types now is saved.
+  assert.deepEqual((p => [p.phone, p.status])(resume(reopened, opened, { ...opened, phone: '113' }, sent, false)), ['113', 'disabled']);
+  // Someone else changed the same field after the dropped save: still refused. Their other changes are kept.
+  other.updateEmployee(ana.id, { phone: '999', job_title: 'Senior Employee' }, admin);
+  assert.throws(() => resume(other, opened, { ...edited, phone: '112' }, sent), error => error.status === 409 && /work phone/.test(error.message));
+  assert.equal(resume(other, opened, { ...edited, phone: '999' }, sent).job_title, 'Senior Employee');
+});
+
+scenario('a dropped save that was not stored is sent again in full', db => {
+  const opened = listed(db, ana.id), edited = { ...opened, department: 'Revenue', is_pc_override: true };
+  const { changes: sent } = employeeChanges(opened, edited);
+  db.updateEmployee(ana.id, { job_title: 'Senior Employee' }, admin);
+  const saved = resume(db, opened, edited, sent);
+  assert.deepEqual([saved.department, saved.is_pc, saved.job_title], ['Revenue', true, 'Senior Employee']);
 });
 
 scenario('records with missing details and pages opened before the update can still be saved', db => {

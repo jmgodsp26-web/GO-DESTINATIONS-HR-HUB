@@ -200,7 +200,7 @@ app.delete('/api/policies/:id', async (req, res) => {
 app.use('/api', async (req: Request, res: Response) => {
   if (req.path === '/health') return res.json({ status: 'ok' });
   // Express accepts capitals and a trailing slash. Every form of an address gets the same rules.
-  const path = req.path.toLowerCase().replace(/\/+$/, '');
+  const path = req.path.toLowerCase().replace(/\/$/, '');
   const publicRoute = ['/auth/login', '/auth/logout', '/auth/reset-password'].includes(path);
   if (publicRoute && req.method !== 'POST') return res.status(404).json({ error: 'API route not found.' });
   if (!publicRoute && !sessionToken(req)) {

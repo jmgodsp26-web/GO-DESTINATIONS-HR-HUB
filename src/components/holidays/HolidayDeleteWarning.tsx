@@ -12,7 +12,7 @@ export function HolidayDeleteWarning({ holiday, coverage }: { holiday: Holiday; 
       <p>{coverage && !shifts
         ? <strong>No one has a shift on this holiday.</strong>
         : <><strong>This also removes {shifts || 'any shifts on this holiday'}</strong>{(approved > 0 || !coverage) && ', and takes back the holiday credit earned from ' + (coverage && approved === 1 ? 'it' : 'them')}.</>}</p>
-      <p>Holidays of other countries on the same day keep their shifts. This cannot be undone. {holiday.is_active !== false
+      <p>Holidays of other countries on the same day keep their shifts. This cannot be undone. {coverage && !shifts ? '' : holiday.is_active !== false
         ? 'To keep the shifts and credit, switch the holiday to Inactive on the Holidays page instead.'
         : 'This holiday is already Inactive: its shifts and credit are kept unless you delete it.'}</p>
     </div>

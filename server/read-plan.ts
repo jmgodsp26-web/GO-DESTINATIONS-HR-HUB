@@ -42,7 +42,7 @@ export const sessionIdFor = (token: string) => createHash('sha256').update(token
 
 export function readPlanFor(method: string, pathname: string, token: string): ReadPlan | undefined {
   if (!['GET', 'HEAD'].includes(method) || !token) return undefined;
-  const route = pathname.replace(/\/+$/, '').toLowerCase();
+  const route = pathname.replace(/\/$/, '').toLowerCase();
   const key = /^\/employees\/[^/]+\/work-schedule$/.test(route) ? '/work-schedule'
     : /^\/holiday-coverage\/[^/]+$/.test(route) ? '/holiday-coverage'
     : /^\/onboarding\/(plans|files)\/[^/]+$/.test(route) ? route.slice(0, route.lastIndexOf('/'))
@@ -64,7 +64,7 @@ export type OwnTable = 'notifications' | 'announcementReceipts';
  * anything that notifies other people, must keep loading the full tables.
  */
 export function ownTablesFor(method: string, pathname: string): readonly OwnTable[] {
-  const route = pathname.replace(/\/+$/, '').toLowerCase();
+  const route = pathname.replace(/\/$/, '').toLowerCase();
   if (/^\/notifications(?:\/|$)/.test(route)) return ['notifications'];
   if (['GET', 'HEAD'].includes(method) && route === '/announcements') return ['announcementReceipts'];
   if (method === 'POST' && /^\/announcements\/[^/]+\/(read|acknowledge)$/.test(route)) return ['notifications', 'announcementReceipts'];
@@ -77,7 +77,7 @@ export function ownTablesFor(method: string, pathname: string): readonly OwnTabl
  * so their rows are the ones checked and saved.
  */
 export function leaveEmployeeIdFor(method: string, pathname: string, body?: unknown): string | undefined {
-  const route = pathname.replace(/\/+$/, '');
+  const route = pathname.replace(/\/$/, '');
   const schedule = method === 'PATCH' ? /^\/employees\/([a-z0-9_-]+)\/work-schedule$/i.exec(route)?.[1] : undefined;
   if (schedule) return schedule;
   if (method === 'POST' && route.toLowerCase() === '/admin/leave-requests') {
@@ -91,7 +91,7 @@ export function leaveEmployeeIdFor(method: string, pathname: string, body?: unkn
 // but do not need unrelated documents, onboarding or announcement collections.
 const LEAVE_TABLES = ['users', 'sessions', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'leaveAttachments', 'auditLogs', 'notifications'] as const;
 export function writeTablesFor(method: string, pathname: string) {
-  const route = pathname.replace(/\/+$/, '').toLowerCase();
+  const route = pathname.replace(/\/$/, '').toLowerCase();
   if ((method === 'POST' && (route === '/leave-requests' || route === '/admin/leave-requests')) ||
       (method === 'PATCH' && /^\/leave-requests\/[^/]+\/(review|cancel)$/.test(route)) ||
       (method === 'DELETE' && /^\/leave-requests\/[^/]+$/.test(route))) return [...LEAVE_TABLES];

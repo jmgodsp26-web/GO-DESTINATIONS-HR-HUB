@@ -17,6 +17,8 @@ interface AuthContextType {
   notificationError: string;
   markNotificationRead: (id: string) => Promise<boolean>;
   markAllNotificationsRead: () => Promise<boolean>;
+  removeNotification: (id: string) => Promise<boolean>;
+  removeAllNotifications: () => Promise<boolean>;
   completeFirstTimePasswordChange: (newPassword: string) => Promise<void>;
 }
 
@@ -185,6 +187,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try { await api.markAllNotificationsRead(); invalidateNotifications(); setNotifications(prev=>prev.map(n=>({...n,read:true}))); return true; }
     catch { setNotificationError('Could not mark notifications as read. Please try again.'); return false; }
   };
+  const removeNotification = async (id: string) => {
+    invalidateNotifications();
+    setNotificationError('');
+    try { await api.deleteNotification(id); invalidateNotifications(); setNotifications(prev=>prev.filter(n=>n.id!==id)); return true; }
+    catch { setNotificationError('Could not remove this notification. Please try again.'); void refreshNotifications(true); return false; }
+  };
+  const removeAllNotifications = async () => {
+    invalidateNotifications();
+    setNotificationError('');
+    try { await api.clearNotifications(); invalidateNotifications(); setNotifications([]); return true; }
+    catch { setNotificationError('Could not clear your notifications. Please try again.'); void refreshNotifications(true); return false; }
+  };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -205,6 +219,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshNotifications,
         markNotificationRead,
         markAllNotificationsRead,
+        removeNotification,
+        removeAllNotifications,
         completeFirstTimePasswordChange,
       }}
     >

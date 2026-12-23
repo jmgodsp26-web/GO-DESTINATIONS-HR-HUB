@@ -12,8 +12,8 @@ import { PageHeading } from '../common/WorkspaceUI';
 import { prepareProfilePhoto, normalizeProfilePhoto } from '../../utils/profilePhoto';
 import { employeeReportCsv } from '../../utils/employeeReport';
 import { employeeCalendar } from '../../utils/employeeCalendar';
-import { employeeChanges } from '../../utils/employeeChanges';
-import { coordinatorFromRole, coordinatorOverride, coordinatorSetting, type CoordinatorSetting } from '../../utils/programCoordinator';
+import { continueFromLatest, employeeChanges, type EmployeeChanges } from '../../utils/employeeChanges';
+import { coordinatorFromRole, coordinatorOverride, coordinatorSetting, isProgramCoordinator, type CoordinatorSetting } from '../../utils/programCoordinator';
 import { motion } from 'motion/react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -133,28 +133,42 @@ export const EmployeeManagement: React.FC = () => {
   const showFormError = useCallback((box: HTMLDivElement | null) => { box?.scrollIntoView({ block: 'center' }); }, [formError]);
   const [isPhotoProcessing, setIsPhotoProcessing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const editDirty = Boolean(editingEmployee && (editPassword || JSON.stringify(editingEmployee) !== JSON.stringify(openedEmployee)));
-  const canCloseForm = useUnsavedChanges(editDirty || (isAddModalOpen && JSON.stringify(newEmployee) !== initialNew.current), isSubmitting || isPhotoProcessing);
+  const canCloseForm = useUnsavedChanges(editDirty || (isAddModalOpen && JSON.stringify(newEmployee) !== initialNew.current), isSubmitting || isPhotoProcessing || isDeleting);
   const closeAdd = () => { if (canCloseForm()) setIsAddModalOpen(false); };
-  const openEdit = (employee: UserProfile) => { setEditingEmployee({ ...employee }); setOpenedEmployee(employee); setEditPassword(''); setFormError(null); };
+  // Saves whose answer never came, by employee: they may or may not have been stored.
+  const unsureSaves = useRef(new Map<string, { sent: EmployeeChanges; sameForm: boolean }>());
+  const openEdit = (employee: UserProfile) => {
+    const unsure = unsureSaves.current.get(employee.id);
+    if (unsure) unsure.sameForm = false;
+    setEditingEmployee({ ...employee }); setOpenedEmployee(employee); setEditPassword(''); setFormError(null);
+  };
   const closeEdit = () => { if (canCloseForm()) { setEditingEmployee(null); setEditPassword(''); } };
   const focusedEmployee = employees.find(e => e.id === employeeId);
+  const latestLoad = useRef(0);
   const loadEmployees = useCallback(async () => {
+    // Lists can arrive in another order than they were asked for. Only the newest one counts.
+    const load = ++latestLoad.current;
     setIsLoading(true); setLoadError('');
     try {
       const data = await api.getAllEmployees();
-      setEmployees(data);
-      setHasLoaded(true);
+      if (load === latestLoad.current) { setEmployees(data); setHasLoaded(true); }
+      return data;
     } catch (err: any) {
+      if (load !== latestLoad.current) return undefined;
       setLoadError(err.message || 'Could not load records.');
       if (!err?.message?.includes('Session expired') && !err?.message?.includes('token')) {
         console.error('Failed to load employees:', err);
       }
     } finally {
-      setIsLoading(false);
+      if (load === latestLoad.current) setIsLoading(false);
     }
   }, []);
+
+  // A form never stays locked because the list does not answer.
+  const loadEmployeesInTime = () => Promise.race([loadEmployees(), new Promise<undefined>(resolve => setTimeout(resolve, 10000))]);
 
   useEffect(() => {
     loadEmployees();
@@ -177,7 +191,7 @@ export const EmployeeManagement: React.FC = () => {
       emp.job_title.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesDept = departmentFilter === 'All' || emp.department === departmentFilter;
-    const matchesCountry = countryFilter === 'All' || (emp.country || DEFAULT_COUNTRY) === countryFilter;
+    const matchesCountry = countryFilter === 'All' || emp.country === countryFilter;
     const matchesStatus = statusFilter === 'All' || emp.status === statusFilter;
 
     return matchesSearch && matchesDept && matchesCountry && matchesStatus;
@@ -240,25 +254,40 @@ export const EmployeeManagement: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const { changes, original } = employeeChanges(openedEmployee, { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) });
+      const id = editingEmployee.id;
+      let opened = openedEmployee, edited = { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) };
+      const unsure = unsureSaves.current.get(id);
+      if (unsure) {
+        const list = await loadEmployeesInTime(), latest = list?.find(row => row.id === id);
+        if (!latest) throw new Error(list ? 'This employee record is no longer available.' : 'Could not check whether your last save went through. Please check your connection and press Save again.');
+        ({ opened, edited } = continueFromLatest(opened, edited, latest, unsure.sent, unsure.sameForm));
+        setOpenedEmployee(opened); setEditingEmployee(edited);
+        unsureSaves.current.delete(id);
+      }
+      const { changes, original } = employeeChanges(opened, edited);
       const password = editPassword.trim();
-      const saved = Object.keys(changes).length || password
-        ? await api.updateEmployee(editingEmployee.id, { ...changes, original, ...(password ? { password } : {}) }) : undefined;
-      // The full list takes a moment. Opening this person again must already show what was just saved.
-      if (saved) setEmployees(list => list.map(row => row.id === saved.id ? { ...row, ...saved, is_pc_override: saved.is_pc ?? null } : row));
+      if (Object.keys(changes).length || password) {
+        const saved = await api.updateEmployee(id, { ...changes, original, ...(password ? { password } : {}) }).catch((err: any) => {
+          if (!(err.status < 500)) unsureSaves.current.set(id, { sent: changes, sameForm: true });
+          throw err instanceof TypeError ? new Error('The connection dropped while saving. Press Save again: the app first checks what was saved.') : err;
+        });
+        // The full list takes a moment. Opening this person again must already show what was just saved.
+        setEmployees(list => list.map(row => row.id === id ? { ...row, ...saved, is_pc: isProgramCoordinator(saved), is_pc_override: saved.is_pc ?? null } : row));
+      }
       setEditingEmployee(null);
       setEditPassword('');
-      if (!saved) return;
-      await loadEmployees();
+      if (!Object.keys(changes).length && !password && !unsure) return;
+      void loadEmployees();
       showToast({
         type: 'success',
         title: 'Profile Updated',
-        message: `${editingEmployee.full_name}'s record ${password ? '(and password) ' : ''}has been updated successfully.`,
+        message: `${edited.full_name}'s record ${password ? '(and password) ' : ''}has been updated successfully.`,
       });
     } catch (err: any) {
       setFormError(err.message || 'Failed to update employee.');
       // Someone else changed this record: load the latest before HR can open it again.
-      if (err.status === 409) await loadEmployees();
+      if (err.status === 409) await loadEmployeesInTime();
+      else if (unsureSaves.current.has(editingEmployee.id)) void loadEmployees();
     } finally {
       setIsSubmitting(false);
     }
@@ -296,7 +325,7 @@ export const EmployeeManagement: React.FC = () => {
       return;
     }
 
-    setIsSubmitting(true);
+    setIsDeleting(true);
     const targetId = deletingEmployee.id;
     const targetName = deletingEmployee.full_name;
     try {
@@ -308,7 +337,7 @@ export const EmployeeManagement: React.FC = () => {
       });
       setDeletingEmployee(null);
       setEmployees((prev) => prev.filter((e) => e.id !== targetId));
-      await loadEmployees();
+      void loadEmployees();
     } catch (err: any) {
       showToast({
         type: 'error',
@@ -316,7 +345,7 @@ export const EmployeeManagement: React.FC = () => {
         message: err.message || 'Failed to delete employee record.',
       });
     } finally {
-      setIsSubmitting(false);
+      setIsDeleting(false);
     }
   };
 
@@ -544,11 +573,11 @@ export const EmployeeManagement: React.FC = () => {
                     {/* Location */}
                     <td className="px-5 py-3.5">
                       <div className="flex items-center space-x-2">
-                        <span className="text-base" title={emp.country || DEFAULT_COUNTRY}>
-                          {getCountryFlag(emp.country || DEFAULT_COUNTRY)}
+                        <span className="text-base" title={emp.country || 'Country not set'}>
+                          {emp.country ? getCountryFlag(emp.country) : '—'}
                         </span>
                         <div>
-                          <p className="font-semibold text-slate-800">{emp.country || DEFAULT_COUNTRY}{emp.region && emp.region !== 'All' ? <span className="font-normal text-slate-500"> · {emp.region}</span> : null}</p>
+                          <p className="font-semibold text-slate-800">{emp.country || 'Country not set'}{emp.region && emp.region !== 'All' ? <span className="font-normal text-slate-500"> · {emp.region}</span> : null}</p>
                           <p className="text-[12px] text-slate-500">{employeeCalendar(emp).country ? `${employeeCalendar(emp).country} holiday calendar` : 'Company-wide holidays only'}</p>
                         </div>
                       </div>
@@ -677,8 +706,8 @@ export const EmployeeManagement: React.FC = () => {
                         <div className="flex items-center space-x-2 mt-0.5">
                           <span className="go-chip go-directory-id">{emp.employee_id}</span>
                           <span className="go-chip">
-                            <span aria-hidden="true">{getCountryFlag(emp.country || DEFAULT_COUNTRY)}</span>
-                            {emp.country || DEFAULT_COUNTRY}
+                            <span aria-hidden="true">{emp.country ? getCountryFlag(emp.country) : '—'}</span>
+                            {emp.country || 'Country not set'}
                           </span>
                         </div>
                       </div>
@@ -1476,6 +1505,7 @@ export const EmployeeManagement: React.FC = () => {
                   {editingEmployee.id !== currentAdmin?.id && (
                     <button
                       type="button"
+                      disabled={isSubmitting || isPhotoProcessing}
                       onClick={() => {
                         // The saved record, not the unsaved form: the window says whether the account is active.
                         const empToDelete = employees.find(e => e.id === editingEmployee.id) ?? openedEmployee;
@@ -1747,7 +1777,7 @@ export const EmployeeManagement: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDeletingEmployee(null)}
-                  disabled={isSubmitting || isPhotoProcessing}
+                  disabled={isDeleting}
                   className="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
                 >
                   Cancel
@@ -1755,16 +1785,16 @@ export const EmployeeManagement: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleDeleteEmployee}
-                  disabled={isSubmitting || isPhotoProcessing}
+                  disabled={isDeleting}
                   className="px-4 py-2 text-xs font-semibold text-rose-700 border border-rose-300 bg-white rounded-xl hover:bg-rose-50 disabled:opacity-50 transition-colors"
                 >
-                  {isSubmitting ? 'Deleting...' : 'Delete everything'}
+                  {isDeleting ? 'Deleting...' : 'Delete everything'}
                 </button>
                 {deletingEmployee.status === 'active' && (
                   <button
                     type="button"
                     onClick={() => { const employee = deletingEmployee; setDeletingEmployee(null); void handleToggleStatus(employee); }}
-                    disabled={isSubmitting || isPhotoProcessing}
+                    disabled={isDeleting}
                     className="go-button go-button-primary"
                   >
                     Disable account
