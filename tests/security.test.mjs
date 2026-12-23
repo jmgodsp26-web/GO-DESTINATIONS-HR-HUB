@@ -70,6 +70,14 @@ test('HTTP security headers, asset boundaries, persisted throttling and office l
     await stop();await start();
     for(let i=0;i<10;i++) assert.equal((await login('blocked@example.test')).status,401);
     assert.equal((await login('blocked@example.test')).status,429);
+    // Every form of the address that reaches sign-in counts towards the same limit.
+    for(const [i,path] of ['/API/auth/login','/api/auth/login/','/api/Auth/Login'].entries()) {
+      const attempt=()=>fetch(`http://127.0.0.1:${port}${path}`,{method:'POST',headers:{'Content-Type':'application/json',Cookie:'__session=invented'},body:JSON.stringify({identifier:`form-${i}@example.test`,password:'wrong'})});
+      const statuses=[];for(let n=0;n<21;n++) statuses.push((await attempt()).status);
+      assert.deepEqual(statuses,[...Array(20).fill(401),429],path);
+    }
+    // Sign-in addresses only accept a sign-in: opening one as a page never reaches the database.
+    for(const path of ['/api/auth/login','/api/auth/logout','/API/auth/reset-password/']) assert.equal((await fetch(`http://127.0.0.1:${port}${path}`,{headers:{Cookie:'__session=invented'}})).status,404,path);
     const raced = await Promise.all(Array.from({length:21},()=>login('concurrent@example.test')));
     assert.equal(raced.filter(r=>r.status===401).length,20);
     assert.equal(raced.filter(r=>r.status===429).length,1);

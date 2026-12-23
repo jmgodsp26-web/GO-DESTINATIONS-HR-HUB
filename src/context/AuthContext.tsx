@@ -13,7 +13,7 @@ interface AuthContextType {
   switchUser: (identifier: string, password?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  refreshNotifications: () => Promise<void>;
+  refreshNotifications: (afterChange?: boolean) => Promise<void>;
   notificationError: string;
   markNotificationRead: (id: string) => Promise<boolean>;
   markAllNotificationsRead: () => Promise<boolean>;
@@ -37,7 +37,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     notificationRequest.current = null;
   }, []);
 
-  const refreshNotifications = useCallback(async () => {
+  // After a change, a list that was already on its way may still show the old
+  // state. `afterChange` asks for a new one instead of sharing it.
+  const refreshNotifications = useCallback(async (afterChange = false) => {
+    if (afterChange) invalidateNotifications();
     if (notificationRequest.current) return notificationRequest.current;
     const generation = notificationGeneration.current;
     const request = (async () => {
@@ -51,7 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     notificationRequest.current = request;
     try { await request; }
     finally { if (notificationRequest.current === request) notificationRequest.current = null; }
-  }, []);
+  }, [invalidateNotifications]);
 
   const refreshUser = useCallback(async () => {
     invalidateNotifications();

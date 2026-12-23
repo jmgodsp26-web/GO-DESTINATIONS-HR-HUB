@@ -56,6 +56,19 @@ scenario('each holiday counts only its own shifts, and credit already used still
   assert.equal(used.getHolidayShifts().length, 2);
 });
 
+scenario('someone working another holiday that day is not counted here, but HR is told', db => {
+  const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada', 'Canada holiday');
+  assign(db, ana, philippines); assign(db, ben, philippines, 'Pending');
+  const statuses = db.getHolidayStaffingCoverage(canada.id).all_employee_statuses, of = id => statuses.find(s => s.employee_id === id);
+  assert.equal(of(ana.id).other_shift, "Working New Year's Day (Philippines) on the same day"); assert.equal(of(ana.id).details, of(ana.id).other_shift);
+  assert.equal(of(ben.id).other_shift, "Asked to work New Year's Day (Philippines) on the same day");
+  assert.ok(!('other_shift' in of(admin.id)));
+  assert.ok(db.getHolidayStaffingCoverage(philippines.id).all_employee_statuses.every(s => !('other_shift' in s)));
+  // Colleagues who are not in HR do not receive it.
+  const seen = visibleCoverage(db.getHolidayStaffingCoverage(canada.id), db.getProfile(ben.id)).all_employee_statuses.find(s => s.employee_id === ana.id);
+  assert.ok(!JSON.stringify(seen).includes('same day'));
+});
+
 scenario('an old shift saved without a holiday follows the date only when one holiday is on it', async db => {
   const philippines = holiday(db, 'Philippines'), canada = holiday(db, 'Canada');
   assign(db, ana, philippines, 'Pending');
@@ -88,6 +101,11 @@ scenario('leave requests and shifts neither store nor send a copy of the photo, 
   assert.equal(copies(coverage.working_shifts) + copies(coverage.pending_shifts), 0); assert.equal(copies(coverage), 2);
   assert.equal(coverage.all_employee_statuses.find(s => s.employee_id === ben.id).avatar_url, PHOTO);
   assert.equal(copies(visibleCoverage(coverage, old.getProfile(ana.id))), 2);
+  // A disabled person is not in the active list: their photo comes with the shift, for HR only.
+  const left = new HRDatabase(state); left.updateEmployee(ben.id, { status: 'disabled' }, admin);
+  const team = left.getHolidayStaffingCoverage(day.id);
+  assert.equal(team.working_shifts[0].employee_avatar, PHOTO); assert.equal(copies(team), 2);
+  assert.ok(!('employee_avatar' in visibleCoverage(team, left.getProfile(ana.id)).working_shifts[0]));
   // Reading never changes the stored records themselves.
   assert.equal(copies(old.exportState().leaveRequests), 1);
 });
@@ -125,6 +143,29 @@ scenario('two people changing the same field: the second save is refused and not
   assert.equal(save(db, opened, { ...opened, department: 'Audit' }).department, 'Audit');
   const reopened = listed(db, ana.id);
   assert.equal(save(db, reopened, { ...reopened, department: 'Revenue' }).department, 'Revenue');
+});
+
+scenario('a country that was never set can be set, and is not filled in by other saves', db => {
+  const state = structuredClone(db.exportState()); state.users.find(u => u.id === ana.id).profile.country = '';
+  const old = new HRDatabase(state), opened = listed(old, ana.id);
+  assert.deepEqual(employeeChanges(opened, { ...opened, phone: '555' }).changes, { phone: '555' });
+  assert.deepEqual(employeeChanges(opened, { ...opened, country: 'United States' }), { changes: { country: 'United States' }, original: { country: '' } });
+  assert.equal(save(old, opened, { ...opened, country: 'United States' }).country, 'United States');
+});
+
+scenario('a person’s own earlier save is never reported as someone else’s', db => {
+  // The reply was lost, so HR presses Save again. Addresses are stored in lower case.
+  const opened = listed(db, ana.id), edited = { ...opened, email: ' New.Ana@Example.test ', phone: '555' };
+  assert.equal(save(db, opened, edited).email, 'new.ana@example.test');
+  assert.equal(save(db, opened, edited).email, 'new.ana@example.test');
+  // An older record without a holiday calendar gets one from any save. That is not a change by someone.
+  const state = structuredClone(db.exportState()), profile = state.users.find(u => u.id === ana.id).profile;
+  delete profile.holiday_calendar; delete profile.holiday_region;
+  const old = new HRDatabase(state), form = listed(old, ana.id);
+  old.updateEmployee(ana.id, { phone: '777' }, admin);
+  assert.equal(save(old, form, { ...form, holiday_calendar: 'Canada', holiday_region: '' }).holiday_calendar, 'Canada');
+  // A real change of the calendar is still noticed.
+  assert.throws(() => save(old, form, { ...form, holiday_calendar: 'Argentina', holiday_region: '' }), error => error.status === 409 && /holiday calendar/.test(error.message));
 });
 
 scenario('records with missing details and pages opened before the update can still be saved', db => {

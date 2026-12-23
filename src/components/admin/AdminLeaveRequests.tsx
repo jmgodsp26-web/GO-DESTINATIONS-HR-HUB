@@ -51,12 +51,13 @@ export const AdminLeaveRequests: React.FC = () => {
     else if(!item) setError('This leave request is no longer available.');
   },[loaded,linkedId,requests]);
   // After a saved decision the address still names that request. Move on once
-  // nothing is unsaved, so the "Discard your changes?" question is not asked.
-  useEffect(()=>{if(linkedId&&finished.current===linkedId&&!detail&&!busy)navigate('administration/leave-requests');},[linkedId,detail,busy,navigate]);
+  // nothing is unsaved, so the "Discard your changes?" question is not asked. The
+  // address is replaced: Back must not open a request that is already closed.
+  useEffect(()=>{if(linkedId&&finished.current===linkedId&&!detail&&!busy)navigate('administration/leave-requests',{replace:true});},[linkedId,detail,busy,navigate]);
   const visible=requests.filter(r=>(status==='All'||r.status===status)&&(!employee||r.employee_id===employee)&&(type==='All'||r.leave_type===type)&&(!date||(r.start_date<=date&&r.end_date>=date))).sort((a,b)=>Date.parse(b.submitted_at)-Date.parse(a.submitted_at));
   const eligible=visible.filter(r=>canReviewRequest(r,user?.id));
   const allSelected=eligible.length>0&&eligible.every(r=>selected.includes(r.id));
-  function closeDetail(){if(navigate('administration/leave-requests')){setDetail(null);setNote('');setCancelReason('');}}
+  function closeDetail(){if(navigate('administration/leave-requests',{replace:true})){setDetail(null);setNote('');setCancelReason('');}}
   function open(item:LeaveRequest){navigate(`administration/leave-requests?request=${encodeURIComponent(item.id)}`);}
   async function review(){
     if(!detail||!canReviewRequest(detail,user?.id)||(detail.schedule_changed&&decision==='Approved'))return;

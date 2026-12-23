@@ -72,7 +72,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
   const handleDeleteNotification = async (notifId: string) => {
     try {
       await api.deleteNotification(notifId);
-      await refreshNotifications();
+      await refreshNotifications(true);
       showToast({
         type: 'info',
         title: 'Notification Dismissed',
@@ -86,7 +86,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
   const handleClearAll = async () => {
     try {
       await api.clearNotifications();
-      await refreshNotifications();
+      await refreshNotifications(true);
       showToast({
         type: 'info',
         title: 'Cleared Notifications',

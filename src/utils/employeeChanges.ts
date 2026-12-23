@@ -1,5 +1,4 @@
 import type { UserProfile } from '../types';
-import { DEFAULT_COUNTRY } from './countryUtils';
 import { employeeCalendar } from './employeeCalendar';
 
 /** The values the Edit employee form would save for a record. */
@@ -19,7 +18,7 @@ function formValues(employee: UserProfile) {
     emergency_contact_relationship: text(employee.emergency_contact_relationship),
     department: employee.department,
     job_title: employee.job_title,
-    country: employee.country || DEFAULT_COUNTRY,
+    country: employee.country || '',
     holiday_calendar: calendar.country,
     holiday_region: calendar.region,
     region: employee.region || '',
@@ -45,7 +44,8 @@ export type EmployeeChanges = { [K in keyof FormValues]?: FormValues[K] };
 export function employeeChanges(opened: UserProfile, edited: UserProfile): { changes: EmployeeChanges; original: Record<string, unknown> } {
   const before = formValues(opened), after = formValues(edited);
   const fields = (Object.keys(after) as (keyof FormValues)[]).filter(field => before[field] !== after[field]);
-  const stored = { ...opened, is_pc: opened.is_pc_override ?? null } as unknown as Record<string, unknown>;
+  // An older record may not have its own holiday calendar yet: compare the one that applies.
+  const stored = { ...opened, holiday_calendar: before.holiday_calendar, holiday_region: before.holiday_region, is_pc: before.is_pc } as unknown as Record<string, unknown>;
   return {
     changes: Object.fromEntries(fields.map(field => [field, after[field]])),
     original: Object.fromEntries(fields.filter(field => field !== 'avatar_url').map(field => [field, stored[field] ?? null])),

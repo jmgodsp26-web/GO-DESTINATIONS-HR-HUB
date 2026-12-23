@@ -221,6 +221,8 @@ export interface HolidayEmployeeStatus {
   status: EmployeeHolidayStatusType;
   status_label: string;
   details?: string;
+  /** HR only: a shift this person has on another holiday of the same date. */
+  other_shift?: string;
   shift_request?: HolidayShiftRequest;
   leave_request?: LeaveRequest;
 }

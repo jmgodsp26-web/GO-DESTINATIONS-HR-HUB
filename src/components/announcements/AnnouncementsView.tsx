@@ -175,7 +175,7 @@ export function AnnouncementsView() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems(await api.getAnnouncements(manage)); setHasLoaded(true); } catch (e) { setError((e as Error).message); } finally { setLoading(false); } }, [manage]);
   useEffect(() => { void load(); }, [load]);
-  const update = (item: AnnouncementView) => { setItems(previous => previous.map(a => a.id === item.id ? item : a)); setDetail(item); void refreshNotifications(); };
+  const update = (item: AnnouncementView) => { setItems(previous => previous.map(a => a.id === item.id ? item : a)); setDetail(item); void refreshNotifications(true); };
   async function open(item: AnnouncementView) {
     if (manage) { setDetail(item); return; }
     setBusy(true); setError(''); try { update(await api.readAnnouncement(item)); } catch (e) { openedId.current = null; setError((e as Error).message); } finally { setBusy(false); }
@@ -201,10 +201,10 @@ export function AnnouncementsView() {
         <p className="go-ann-excerpt">{item.message}</p><AnnouncementImage src={imageUrl(item)} alt={item.image_alt || 'Announcement image'} compact /><p className="go-ann-meta">{item.author_name} · {dateLabel(item.published_at || item.updated_at)}</p>
         {manage && <><p className="go-ann-meta">{audienceLabel(item)}{item.expires_at ? ` · Expires ${dateLabel(item.expires_at)}` : ''}</p><div className="go-ann-card-actions">{item.status !== 'archived' && <button type="button" onClick={() => setEditor(item)}><Pencil size={14} />Edit</button>}{item.published_at && <button type="button" onClick={() => setReport(item)}><Eye size={14} />Read report</button>}{item.status !== 'archived' && <button type="button" onClick={() => setArchive(item)}><Archive size={14} />Archive</button>}</div></>}
       </article>)}</div>}
-    {editor && <AnnouncementEditor existing={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} onSaved={item => { setEditor(null); setFilter(item.status); void load(); void refreshNotifications(); }} />}
+    {editor && <AnnouncementEditor existing={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} onSaved={item => { setEditor(null); setFilter(item.status); void load(); void refreshNotifications(true); }} />}
     {detail && <AnnouncementDetail item={detail} preview={manage} onClose={() => { setDetail(null); navigate(`${manage ? 'administration' : 'personal'}/announcements`); }} onChange={update} />}
     {report && <Readership item={report} onClose={() => setReport(null)} />}
-    {archive && <Dialog className="go-ann-dialog" busy={busy} title="Archive announcement?" onClose={() => { if (!busy) setArchive(null); }}><div className="go-ann-dialog-body"><p>“{archive.title}” will be hidden from employees. Its record and readership report will remain available to admins.</p>{error && <p className="go-ann-error" role="alert">{error}</p>}<div className="go-ann-card-actions"><button type="button" disabled={busy} onClick={() => setArchive(null)}>Cancel</button><button type="button" className="go-ann-primary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { await api.archiveAnnouncement(archive); setArchive(null); await load(); await refreshNotifications(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>{busy ? 'Archiving…' : 'Archive announcement'}</button></div></div></Dialog>}
+    {archive && <Dialog className="go-ann-dialog" busy={busy} title="Archive announcement?" onClose={() => { if (!busy) setArchive(null); }}><div className="go-ann-dialog-body"><p>“{archive.title}” will be hidden from employees. Its record and readership report will remain available to admins.</p>{error && <p className="go-ann-error" role="alert">{error}</p>}<div className="go-ann-card-actions"><button type="button" disabled={busy} onClick={() => setArchive(null)}>Cancel</button><button type="button" className="go-ann-primary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { await api.archiveAnnouncement(archive); setArchive(null); await load(); await refreshNotifications(true); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>{busy ? 'Archiving…' : 'Archive announcement'}</button></div></div></Dialog>}
   </div>;
 }
 
@@ -214,7 +214,7 @@ export function AnnouncementNote({ onViewAll }: { onViewAll: () => void }) {
   const [items, setItems] = useState<AnnouncementView[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<AnnouncementView | null>(null);
   useEffect(() => { let active = true; api.getAnnouncements().then(data => { if (active) setItems(data.filter(item => !expired(item)).sort((a, b) => Number(b.requires_acknowledgment && !b.acknowledged_at) - Number(a.requires_acknowledgment && !a.acknowledged_at) || Number(!b.read_at) - Number(!a.read_at) || Number(b.pinned) - Number(a.pinned)).slice(0, 4)); }).catch(() => { if (active) setError('Company updates could not load. Open Announcements to try again.'); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
-  const update = (item: AnnouncementView) => { setDetail(item); setItems(previous => previous.map(a => a.id === item.id ? item : a)); void refreshNotifications(); };
+  const update = (item: AnnouncementView) => { setDetail(item); setItems(previous => previous.map(a => a.id === item.id ? item : a)); void refreshNotifications(true); };
   const activeItems = items.filter(item => !expired(item)), top = activeItems[0], more = activeItems.length - 1;
   const needsAcknowledgment = Boolean(top?.requires_acknowledgment && !top.acknowledged_at);
   return <section className="go-note" aria-label="Company updates" aria-busy={loading}>

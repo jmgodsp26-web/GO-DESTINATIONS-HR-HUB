@@ -44,7 +44,8 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
   onRefresh,
 }) => {
   const { showToast: showGlobalToast } = useToast();
-  const photoOf = (employeeId: string) => coverage.all_employee_statuses.find(person => person.employee_id === employeeId)?.avatar_url?.trim();
+  const photoOf = (employeeId: string) => (coverage.all_employee_statuses.find(person => person.employee_id === employeeId)?.avatar_url
+    || [...coverage.working_shifts, ...coverage.pending_shifts].find(shift => shift.employee_id === employeeId)?.employee_avatar)?.trim();
   const [activeTab, setActiveTab] = useState<
     'working' | 'leave' | 'pending' | 'roster'
   >('working');
@@ -1400,6 +1401,8 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                         ? ' [⚠️ Leave Pending]'
                         : statusObj?.status === 'Working'
                         ? ' [🟢 Working]'
+                        : statusObj?.other_shift
+                        ? ' [⚠️ Another holiday this day]'
                         : '';
 
                     return (
@@ -1438,6 +1441,19 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
                           <p className="font-bold text-amber-800">Pending Leave Overlap Notice</p>
                           <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
                             <strong>{empStatus?.employee_name}</strong> has a <strong>pending leave request</strong> awaiting HR review for this date.
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (empStatus?.other_shift) {
+                    return (
+                      <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs flex items-start space-x-2 text-amber-900 animate-in fade-in">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold text-amber-800">Another holiday on the same day</p>
+                          <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
+                            <strong>{empStatus.employee_name}</strong>: {empStatus.other_shift}. A second shift would give a second holiday credit for one day.
                           </p>
                         </div>
                       </div>
@@ -1682,7 +1698,7 @@ export const HolidayDetailModal: React.FC<HolidayDetailModalProps> = ({
               <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl text-[12px] text-slate-500 space-y-1">
                 <p><strong>Country / Scope:</strong> {holiday.country || 'Company-wide'} ({holiday.scope})</p>
               </div>
-              <HolidayDeleteWarning coverage={coverage} />
+              <HolidayDeleteWarning holiday={holiday} coverage={coverage} />
               <div className="flex items-center justify-end space-x-3 pt-2">
                 <button
                   type="button"

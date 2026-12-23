@@ -199,7 +199,10 @@ app.delete('/api/policies/:id', async (req, res) => {
 // receives a fresh database and router dispatch; failed operations do not persist.
 app.use('/api', async (req: Request, res: Response) => {
   if (req.path === '/health') return res.json({ status: 'ok' });
-  const publicRoute = ['/auth/login', '/auth/logout', '/auth/reset-password'].includes(req.path);
+  // Express accepts capitals and a trailing slash. Every form of an address gets the same rules.
+  const path = req.path.toLowerCase().replace(/\/+$/, '');
+  const publicRoute = ['/auth/login', '/auth/logout', '/auth/reset-password'].includes(path);
+  if (publicRoute && req.method !== 'POST') return res.status(404).json({ error: 'API route not found.' });
   if (!publicRoute && !sessionToken(req)) {
     return res.status(401).json({ error: 'Authentication required. Please log in.' });
   }
@@ -238,7 +241,7 @@ app.use('/api', async (req: Request, res: Response) => {
         res.end = ((body: any) => capture('end', body)) as any;
         apiRouter(req, res, (error?: any) => { if (error) reject(error); else { res.statusCode = 404; capture('json', { error: 'API route not found.' }); } });
       }));
-      return { result: reply, commit: reply.status < 400 || (req.path === '/api/auth/login' && [401, 403, 429].includes(reply.status)) };
+      return { result: reply, commit: reply.status < 400 || (path === '/auth/login' && [401, 403, 429].includes(reply.status)) };
     }, { onboardingFileId, announcementImageId, employeeDocumentId, leaveAttachmentId, legacyDocuments, readPlan, writeTables, ownTables, writeSessionId, authSessionId, writeLeaveRequestId: writeLeaveRequestId || undefined, writeEmployeeId: writeEmployeeId || undefined });
     res.send = send; res.json = json; res.end = end as any;
     res.status(outcome.status);

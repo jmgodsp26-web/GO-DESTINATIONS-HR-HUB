@@ -653,7 +653,10 @@ export class HRDatabase {
    */
   private assertNotChangedMeanwhile(profile: UserProfile, { original, ...changes }: Record<string, unknown>) {
     if (!original || typeof original !== 'object') return;
-    const current = profile as unknown as Record<string, unknown>;
+    const calendar = employeeCalendar(profile);
+    const current = { ...profile, holiday_calendar: calendar.country, holiday_region: calendar.region } as unknown as Record<string, unknown>;
+    // An email address is stored in lower case, however it was typed.
+    if (typeof changes.email === 'string') changes.email = changes.email.trim().toLowerCase();
     const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
     const fields = EDITABLE_PROFILE_FIELDS.filter(field => field in changes && Object.hasOwn(original, field)
       && !same(current[field], (original as Record<string, unknown>)[field]) && !same(current[field], changes[field]));
@@ -2523,8 +2526,21 @@ export class HRDatabase {
     const totalEmployees = allEmployees.length;
 
     // Working: Approved holiday shifts only
-    const holidayShifts = this.shiftsForHoliday(holiday).map(withoutPhoto);
+    // Photos come with the list of active employees; a disabled person keeps theirs on the shift.
+    const active = new Set(allEmployees.map(e => e.id));
+    const holidayShifts = this.shiftsForHoliday(holiday).map(withoutPhoto).map(s => active.has(s.employee_id) ? s : { ...s, employee_avatar: this.getProfile(s.employee_id)?.avatar_url });
     const approvedShifts = holidayShifts.filter((s) => s.status === 'Approved');
+
+    // Shifts on another holiday of the same date do not count here, but HR must see
+    // them: working both would earn two holiday credits for one day.
+    const ownShifts = new Set(holidayShifts.map(s => s.id));
+    const otherShifts = this.holidayShifts.filter(s => s.holiday_date === holidayDate && !ownShifts.has(s.id));
+    const otherShiftOf = (employeeId: string) => {
+      const shift = (['Approved', 'Pending'] as const).map(status => otherShifts.find(s => s.employee_id === employeeId && s.status === status)).find(Boolean);
+      if (!shift) return undefined;
+      const other = this.holidays.find(h => h.id === shift.holiday_id);
+      return `${shift.status === 'Approved' ? 'Working' : 'Asked to work'} ${other ? other.name + (other.country ? ` (${other.country})` : '') : shift.holiday_name || 'another holiday'} on the same day`;
+    };
 
     // Leave: Approved leave requests covering this date
     const leaveOnDate = this.leaveRequests.filter((r) => r.start_date <= holidayDate && r.end_date >= holidayDate).map(withoutPhoto);
@@ -2608,6 +2624,8 @@ export class HRDatabase {
         statusLabel = '🔴 Request Rejected';
         details = rejectedShift ? 'Shift request rejected' : 'Leave request rejected';
       }
+      const otherShift = otherShiftOf(emp.id);
+      if (otherShift) details = details ? `${details} • ${otherShift}` : otherShift;
 
       return {
         employee_id: emp.id,
@@ -2620,6 +2638,7 @@ export class HRDatabase {
         status,
         status_label: statusLabel,
         details,
+        ...(otherShift ? { other_shift: otherShift } : {}),
         shift_request: approvedShift || pendingShift || rejectedShift,
         leave_request: approvedLeave || pendingLeave || rejectedLeave,
       };

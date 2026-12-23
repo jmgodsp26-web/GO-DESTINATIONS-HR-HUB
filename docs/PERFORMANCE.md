@@ -1,5 +1,29 @@
 # HR Hub performance changes
 
+## December 23 speed and safety pass
+
+Every page asks for several things at once. Each request used to run as a locking transaction that also saved the session's activity time, so the requests of one page cancelled and retried each other, and every click on a notification or announcement loaded and locked the whole database.
+
+- Page reads run in read-only transactions. They take no locks, never delay someone who is saving, and are tried up to four times after a brief outage. A read that has something to save (an onboarding reminder, or the first annotation of an old document) falls back to the normal transaction.
+- The activity time of a session is saved separately, at most once every five minutes. The two-hour idle sign-out is therefore accurate to within about five minutes. The save changes an existing session only, so it cannot bring back one that was signed out.
+- Notification clicks and "I have read this" on announcements load and save only that person's rows. They no longer rewrite the shared record, so everyone can open a new announcement at the same moment. Announcement pictures and onboarding plans load only what they need.
+- Leave requests and holiday shifts no longer carry a copy of the profile photo. Screens take the photo from the employee list or the staffing data. Lists that only need names use `GET /api/employees?photos=0`, which leaves the field out. Copies stored earlier stay in the database but are not sent.
+- Records are compared regardless of field order, because Firestore can return fields in another order than they were saved in.
+
+Measured with synthetic data (94 people, 63 leave requests). The first group runs the real adapter against an in-memory model of Firestore's locks with 30 ms per call; the second is a browser with a 20 Mbit/s, 220 ms connection. Neither is a measurement of the live site.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Home page, all six requests | 1.6 to 3.7 s | 0.11 to 0.15 s |
+| Home page in three tabs | 5.3 to 6.0 s | 0.2 s |
+| 30 people opening the home page together | 13 s, 26 of 30 with a failed request | 1.5 s, none failed |
+| 30 people opening a new announcement together | 3.8 s median, 9.8 s slowest | 0.4 s |
+| Same 30 people, server heap limited to 256 MB | server ran out of memory | all 180 requests answered |
+| Leave Approvals / Reports page | 1.6 s, 2.5 MB | 0.6 s, 25 KB or less |
+| HR dashboard after sign-in | 3.7 s, 2.6 MB | 3.2 s, 1.6 MB |
+
+Not changed: the HR dashboard, Employees and holiday pages still receive every profile photo once, and leave history is not paginated.
+
 ## October 22 performance pass
 
 The first pass removed unnecessary metadata writes and reduced page-read collection counts. This pass addresses repeated dashboard requests, document bytes, historical records during saves and uncompressed downloads.

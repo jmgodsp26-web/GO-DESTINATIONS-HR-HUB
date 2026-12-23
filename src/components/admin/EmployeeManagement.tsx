@@ -242,10 +242,13 @@ export const EmployeeManagement: React.FC = () => {
     try {
       const { changes, original } = employeeChanges(openedEmployee, { ...editingEmployee, avatar_url: await normalizeProfilePhoto(editingEmployee.avatar_url) });
       const password = editPassword.trim();
-      if (Object.keys(changes).length || password) await api.updateEmployee(editingEmployee.id, { ...changes, original, ...(password ? { password } : {}) });
+      const saved = Object.keys(changes).length || password
+        ? await api.updateEmployee(editingEmployee.id, { ...changes, original, ...(password ? { password } : {}) }) : undefined;
+      // The full list takes a moment. Opening this person again must already show what was just saved.
+      if (saved) setEmployees(list => list.map(row => row.id === saved.id ? { ...row, ...saved, is_pc_override: saved.is_pc ?? null } : row));
       setEditingEmployee(null);
       setEditPassword('');
-      if (!Object.keys(changes).length && !password) return;
+      if (!saved) return;
       await loadEmployees();
       showToast({
         type: 'success',
@@ -254,8 +257,8 @@ export const EmployeeManagement: React.FC = () => {
       });
     } catch (err: any) {
       setFormError(err.message || 'Failed to update employee.');
-      // Someone else changed this record: have the latest ready for when HR opens it again.
-      if (err.status === 409) void loadEmployees();
+      // Someone else changed this record: load the latest before HR can open it again.
+      if (err.status === 409) await loadEmployees();
     } finally {
       setIsSubmitting(false);
     }
@@ -1244,12 +1247,13 @@ export const EmployeeManagement: React.FC = () => {
                     Country *
                   </label>
                   <select
-                    value={editingEmployee.country || DEFAULT_COUNTRY}
+                    value={editingEmployee.country || ''}
                     onChange={(e) =>
                       setEditingEmployee({ ...editingEmployee, holiday_calendar: employeeCalendar(editingEmployee).country, holiday_region: employeeCalendar(editingEmployee).region, country: e.target.value })
                     }
                     className="w-full text-xs rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 font-medium"
                   >
+                    {!openedEmployee?.country && <option value="">Not set</option>}
                     {editingEmployee.country && !EMPLOYEE_COUNTRIES.includes(editingEmployee.country) && <option value={editingEmployee.country}>{editingEmployee.country} (existing)</option>}
                     {EMPLOYEE_COUNTRIES.map((c) => (
                       <option key={c} value={c}>
@@ -1473,7 +1477,8 @@ export const EmployeeManagement: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const empToDelete = editingEmployee;
+                        // The saved record, not the unsaved form: the window says whether the account is active.
+                        const empToDelete = employees.find(e => e.id === editingEmployee.id) ?? openedEmployee;
                         setEditingEmployee(null);
                         setDeletingEmployee(empToDelete);
                       }}
@@ -1700,7 +1705,7 @@ export const EmployeeManagement: React.FC = () => {
       {/* 4. Delete Employee Confirmation Modal */}
       {deletingEmployee && (
         <div className="go-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in">
-          <div className="go-surface bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+          <div className="go-surface bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-rose-50/60">
               <div className="flex items-center space-x-2 text-rose-700">
                 <Trash2 className="w-5 h-5" />

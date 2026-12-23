@@ -1309,7 +1309,7 @@ export const HolidaysView: React.FC = () => {
                 <p><strong>Country / Scope:</strong> {deletingHoliday.country || 'Company-wide'} ({deletingHoliday.scope})</p>
                 <p><strong>Type:</strong> {deletingHoliday.holiday_type}</p>
               </div>
-              <HolidayDeleteWarning coverage={coverageList.find(item => item.holiday.id === deletingHoliday.id)} />
+              <HolidayDeleteWarning holiday={deletingHoliday} coverage={coverageList.find(item => item.holiday.id === deletingHoliday.id)} />
               <div className="flex items-center justify-end space-x-3 pt-2">
                 <button
                   type="button"
