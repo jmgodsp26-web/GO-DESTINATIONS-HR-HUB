@@ -53,6 +53,8 @@ const MAX_LEAVE_REASON_LENGTH = 5000;
 // clients keep working, but they are never stored on the employee record.
 const EDITABLE_PROFILE_FIELDS = ['personal_email', 'personal_phone', 'home_address', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship', 'full_name', 'email', 'phone', 'department', 'job_title', 'country', 'holiday_calendar',
   'holiday_region', 'region', 'timezone', 'date_joined', 'hire_date', 'date_of_birth', 'birthday', 'avatar_url', 'role', 'status', 'is_pc'];
+const CHANGED_FIELD_NAMES: Record<string, string> = { hire_date: 'start date', date_joined: 'start date', birthday: 'date of birth', status: 'account status',
+  is_pc: 'program coordinator setting', phone: 'work phone' };
 const isIsoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 
@@ -92,6 +94,8 @@ interface SessionRecord {
 /** The address ends with the file name, so a browser tab or download shows it instead of "file". */
 export const policyFileUrl = (p: { id: string; file_name: string }) => `/api/policies/${encodeURIComponent(p.id)}/file/${encodeURIComponent(p.file_name)}`;
 const policyTitle = (value: unknown) => { try { return cleanPolicyTitle(value); } catch (error) { throw new PolicyError((error as Error).message); } };
+/** Older requests and shifts carry a copy of the person's photo. It is never sent: screens show the current photo. */
+const withoutPhoto = <T extends { employee_avatar?: string }>({ employee_avatar: _photo, ...row }: T) => row;
 // Who counts as a Program Coordinator lives in one place, shared with the HR screens.
 export { isProgramCoordinator };
 
@@ -643,13 +647,36 @@ export class HRDatabase {
     return profile;
   }
 
+  /**
+   * The edit form sends what each changed field was when the form was opened. If
+   * someone else has changed one of those fields since, nothing is saved. After a
+   * save whose answer was lost, it also sends the values it tried to save then:
+   * finding one of those is HR's own change, not someone else's.
+   */
+  private assertNotChangedMeanwhile(profile: UserProfile, { original, sent_before, ...changes }: Record<string, unknown>) {
+    if (!original || typeof original !== 'object') return;
+    const calendar = employeeCalendar(profile);
+    const current = { ...profile, holiday_calendar: calendar.country, holiday_region: calendar.region } as unknown as Record<string, unknown>;
+    // An email address is stored in lower case, however it was typed.
+    if (typeof changes.email === 'string') changes.email = changes.email.trim().toLowerCase();
+    const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
+    const own = (field: string) => { const values = sent_before && typeof sent_before === 'object' && Object.hasOwn(sent_before, field) ? (sent_before as Record<string, unknown>)[field] : []; return Array.isArray(values) ? values : []; };
+    const fields = EDITABLE_PROFILE_FIELDS.filter(field => field in changes && Object.hasOwn(original, field)
+      && !same(current[field], (original as Record<string, unknown>)[field]) && !same(current[field], changes[field])
+      && !own(field).some(value => same(current[field], value)));
+    if (!fields.length) return;
+    const names = [...new Set(fields.map(field => CHANGED_FIELD_NAMES[field] || field.replaceAll('_', ' ')))];
+    throw Object.assign(new Error(`Nothing was saved: someone else changed the ${names.join(', ')} while you were editing. Close this window and open it again to see the latest details.`), { status: 409 });
+  }
+
   public updateEmployee(
     employeeId: string,
-    updates: Partial<UserProfile> & { password?: string },
+    updates: Partial<UserProfile> & { password?: string; original?: unknown; sent_before?: unknown },
     adminUser: UserProfile
   ): UserProfile {
     const user = this.users.find((u) => u.id === employeeId);
     if (!user) throw new Error('Employee not found');
+    this.assertNotChangedMeanwhile(user.profile, updates || {});
 
     if (updates.role !== undefined && !['admin', 'employee'].includes(updates.role)) throw new Error('Role must be admin or employee.');
     if (updates.status !== undefined && !['active', 'disabled'].includes(updates.status)) throw new Error('Status must be active or disabled.');
@@ -666,7 +693,8 @@ export class HRDatabase {
     const previousCalendar = employeeCalendar(user.profile);
     updates = { ...updates, holiday_calendar: updates.holiday_calendar ?? previousCalendar.country,
       holiday_region: updates.holiday_region ?? (updates.holiday_calendar !== undefined && updates.holiday_calendar !== previousCalendar.country ? '' : previousCalendar.region) };
-    validateProfileStorage({ ...user.profile, ...updates });
+    // An empty detail that was already stored must not block saving something else.
+    validateProfileStorage({ ...Object.fromEntries(Object.entries(user.profile).filter(([, value]) => value !== null)), ...updates });
     const previousRole = user.profile.role;
     const previousStatus = user.profile.status;
 
@@ -758,6 +786,10 @@ export class HRDatabase {
 
     if (!cleanNew || cleanNew.length < 12) {
       throw new Error('New password must be at least 12 characters long.');
+    }
+    // Compared with the stored password: the first sign-in screen does not send the current one.
+    if (verifyPassword(cleanNew, storedPass)) {
+      throw new Error(this.requiresPasswordChange(userId) ? 'Choose a password different from the one HR gave you.' : 'Choose a password different from your current one.');
     }
 
     user.passwordHash = hashPassword(cleanNew);
@@ -1067,7 +1099,7 @@ export class HRDatabase {
       );
     }
 
-    return requests.map(r => r.status === 'Pending' ? { ...r, schedule_changed: this.leaveScheduleChanged(r) } : r)
+    return requests.map(withoutPhoto).map(r => r.status === 'Pending' ? { ...r, schedule_changed: this.leaveScheduleChanged(r) } : r)
       .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
   }
 
@@ -1181,7 +1213,6 @@ export class HRDatabase {
       employee_name: user.full_name,
       employee_email: user.email,
       employee_department: user.department,
-      employee_avatar: user.avatar_url,
       leave_type: data.leave_type,
       start_date: startDate,
       end_date: endDate,
@@ -1712,20 +1743,14 @@ export class HRDatabase {
     const index = this.holidays.findIndex((h) => h.id === id);
     if (index === -1) throw new Error('Holiday not found');
     const removed = this.holidays[index];
-    this.assertCreditCanBeReversed(this.holidayShifts.filter(s => s.holiday_id === id || s.holiday_date === removed.date));
+    // Only this holiday's shifts: another country's holiday on the same day keeps its own.
+    const removedShifts = this.shiftsForHoliday(removed);
+    this.assertCreditCanBeReversed(removedShifts);
     this.holidays.splice(index, 1);
     this.deletedHolidayIds.add(id);
 
-    // Clean up associated shifts
-    const removedShifts = this.holidayShifts.filter(
-      (s) => s.holiday_id === id || s.holiday_date === removed.date
-    );
-    for (const s of removedShifts) {
-      this.cancelHolidayShiftRequest(s.id, adminUser);
-      this.deletedShiftIds.add(s.id);
-    }
-
-    this.holidayShifts = this.holidayShifts.filter(s => s.holiday_id !== id && s.holiday_date !== removed.date);
+    // Returns any credit and removes each shift.
+    for (const s of removedShifts) this.cancelHolidayShiftRequest(s.id, adminUser);
 
     this.logAudit({
       action: 'Holiday deleted',
@@ -1762,7 +1787,17 @@ export class HRDatabase {
       list = list.filter((s) => s.status === filters.status);
     }
 
-    return list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    return list.map(withoutPhoto).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  /**
+   * The shifts that belong to one holiday. The date alone is not enough: several
+   * countries can have a holiday on the same day. Only an old shift saved without
+   * a holiday is matched by date, and only when no other holiday shares that date.
+   */
+  private shiftsForHoliday(holiday: Holiday): HolidayShiftRequest[] {
+    const onlyOne = this.holidays.filter(h => h.date === holiday.date).length === 1;
+    return this.holidayShifts.filter(s => s.holiday_id ? s.holiday_id === holiday.id : onlyOne && s.holiday_date === holiday.date);
   }
 
   public submitHolidayShiftRequest(
@@ -1796,7 +1831,6 @@ export class HRDatabase {
       employee_name: user.full_name,
       employee_email: user.email,
       employee_department: user.department,
-      employee_avatar: user.avatar_url,
       job_title: user.job_title,
       is_pc: isPc,
       holiday_id: holiday.id,
@@ -1872,7 +1906,6 @@ export class HRDatabase {
         employee_name: employee.full_name,
         employee_email: employee.email,
         employee_department: employee.department,
-        employee_avatar: employee.avatar_url,
         job_title: employee.job_title,
         is_pc: isPc,
         holiday_id: holiday.id,
@@ -2498,24 +2531,31 @@ export class HRDatabase {
     const totalEmployees = allEmployees.length;
 
     // Working: Approved holiday shifts only
-    const approvedShifts = this.holidayShifts.filter(
-      (s) => (s.holiday_id === holidayId || s.holiday_date === holidayDate) && s.status === 'Approved'
-    );
+    // Photos come with the list of active employees; a disabled person keeps theirs on the shift.
+    const active = new Set(allEmployees.map(e => e.id));
+    const holidayShifts = this.shiftsForHoliday(holiday).map(withoutPhoto).map(s => active.has(s.employee_id) ? s : { ...s, employee_avatar: this.getProfile(s.employee_id)?.avatar_url });
+    const approvedShifts = holidayShifts.filter((s) => s.status === 'Approved');
+
+    // Shifts on another holiday of the same date do not count here, but HR must see
+    // them: working both would earn two holiday credits for one day.
+    const ownShifts = new Set(holidayShifts.map(s => s.id));
+    const otherShifts = this.holidayShifts.filter(s => s.holiday_date === holidayDate && !ownShifts.has(s.id));
+    const otherShiftOf = (employeeId: string) => {
+      const shift = (['Approved', 'Pending'] as const).map(status => otherShifts.find(s => s.employee_id === employeeId && s.status === status)).find(Boolean);
+      if (!shift) return undefined;
+      const other = this.holidays.find(h => h.id === shift.holiday_id);
+      return `${shift.status === 'Approved' ? 'Working' : 'Asked to work'} ${other ? other.name + (other.country ? ` (${other.country})` : '') : shift.holiday_name || 'another holiday'} on the same day`;
+    };
 
     // Leave: Approved leave requests covering this date
-    const approvedLeaves = this.leaveRequests.filter(
-      (r) => r.status === 'Approved' && r.start_date <= holidayDate && r.end_date >= holidayDate
-    );
+    const leaveOnDate = this.leaveRequests.filter((r) => r.start_date <= holidayDate && r.end_date >= holidayDate).map(withoutPhoto);
+    const approvedLeaves = leaveOnDate.filter((r) => r.status === 'Approved');
 
     // Pending Shifts
-    const pendingShifts = this.holidayShifts.filter(
-      (s) => (s.holiday_id === holidayId || s.holiday_date === holidayDate) && s.status === 'Pending'
-    );
+    const pendingShifts = holidayShifts.filter((s) => s.status === 'Pending');
 
     // Pending Leaves
-    const pendingLeaves = this.leaveRequests.filter(
-      (r) => r.status === 'Pending' && r.start_date <= holidayDate && r.end_date >= holidayDate
-    );
+    const pendingLeaves = leaveOnDate.filter((r) => r.status === 'Pending');
 
     // Detect Conflicts (employees with both approved shift and approved leave on this holiday)
     const shiftEmpIds = new Set(approvedShifts.map((s) => s.employee_id));
@@ -2557,12 +2597,8 @@ export class HRDatabase {
       const approvedLeave = approvedLeaves.find((l) => l.employee_id === emp.id);
       const pendingShift = pendingShifts.find((s) => s.employee_id === emp.id);
       const pendingLeave = pendingLeaves.find((l) => l.employee_id === emp.id);
-      const rejectedShift = this.holidayShifts.find(
-        (s) => s.employee_id === emp.id && s.holiday_date === holidayDate && s.status === 'Rejected'
-      );
-      const rejectedLeave = this.leaveRequests.find(
-        (r) => r.employee_id === emp.id && r.status === 'Rejected' && r.start_date <= holidayDate && r.end_date >= holidayDate
-      );
+      const rejectedShift = holidayShifts.find((s) => s.employee_id === emp.id && s.status === 'Rejected');
+      const rejectedLeave = leaveOnDate.find((r) => r.employee_id === emp.id && r.status === 'Rejected');
 
       let status: any = 'No Request';
       let statusLabel = 'No Request';
@@ -2593,6 +2629,7 @@ export class HRDatabase {
         statusLabel = '🔴 Request Rejected';
         details = rejectedShift ? 'Shift request rejected' : 'Leave request rejected';
       }
+      const otherShift = otherShiftOf(emp.id);
 
       return {
         employee_id: emp.id,
@@ -2605,6 +2642,7 @@ export class HRDatabase {
         status,
         status_label: statusLabel,
         details,
+        ...(otherShift ? { other_shift: otherShift } : {}),
         shift_request: approvedShift || pendingShift || rejectedShift,
         leave_request: approvedLeave || pendingLeave || rejectedLeave,
       };
@@ -2617,7 +2655,7 @@ export class HRDatabase {
         employee_name: l.employee_name,
         employee_email: l.employee_email,
         department: l.employee_department,
-        avatar_url: l.employee_avatar || emp?.avatar_url || '',
+        avatar_url: this.getProfile(l.employee_id)?.avatar_url || '',
         job_title: emp?.job_title || 'Staff Member',
         is_pc: emp ? emp.is_pc : false,
         leave_request: l,
@@ -2631,7 +2669,7 @@ export class HRDatabase {
         employee_name: l.employee_name,
         employee_email: l.employee_email,
         department: l.employee_department,
-        avatar_url: l.employee_avatar || emp?.avatar_url || '',
+        avatar_url: this.getProfile(l.employee_id)?.avatar_url || '',
         job_title: emp?.job_title || 'Staff Member',
         is_pc: emp ? emp.is_pc : false,
         leave_request: l,

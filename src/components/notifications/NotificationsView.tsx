@@ -5,7 +5,6 @@ import type { NotificationItem } from '../../types';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { api } from '../../services/api';
 import {
   Bell,
   CalendarDays,
@@ -41,7 +40,7 @@ interface NotificationsViewProps {
 }
 
 export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigateTab }) => {
-  const { notifications, notificationError, unreadCount, markNotificationRead, markAllNotificationsRead, refreshNotifications, user } =
+  const { notifications, notificationError, unreadCount, markNotificationRead, markAllNotificationsRead, removeNotification, removeAllNotifications, refreshNotifications, user } =
     useAuth();
   const { showToast } = useToast();
   const [activeFilter, setActiveFilter] = useState<'all' | 'unread' | 'leaves'>('all');
@@ -70,31 +69,21 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
   };
 
   const handleDeleteNotification = async (notifId: string) => {
-    try {
-      await api.deleteNotification(notifId);
-      await refreshNotifications();
-      showToast({
-        type: 'info',
-        title: 'Notification Dismissed',
-        message: 'Notification removed.',
-      });
-    } catch {
-      // ignore
-    }
+    if (!await removeNotification(notifId)) return;
+    showToast({
+      type: 'info',
+      title: 'Notification Dismissed',
+      message: 'Notification removed.',
+    });
   };
 
   const handleClearAll = async () => {
-    try {
-      await api.clearNotifications();
-      await refreshNotifications();
-      showToast({
-        type: 'info',
-        title: 'Cleared Notifications',
-        message: 'All notifications have been removed.',
-      });
-    } catch {
-      // ignore
-    }
+    if (!await removeAllNotifications()) return;
+    showToast({
+      type: 'info',
+      title: 'Cleared Notifications',
+      message: 'All notifications have been removed.',
+    });
   };
 
   return (

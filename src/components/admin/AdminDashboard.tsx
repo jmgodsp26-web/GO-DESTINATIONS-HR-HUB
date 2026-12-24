@@ -229,7 +229,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
           <ul className="go-review-list">
             <AnimatePresence initial={false}>
               {pendingRequests.map((req) => (
-                <QuickReviewItem key={req.id} request={req} approved={approvedRequests} canReview={canReviewRequest(req, user.id)}
+                <QuickReviewItem key={req.id} request={req} photo={employees.find(e => e.id === req.employee_id)?.avatar_url} approved={approvedRequests} canReview={canReviewRequest(req, user.id)}
                   balance={employees.find(e => e.id === req.employee_id)?.leave_balances.find(b => b.leave_type === req.leave_type || (req.leave_type === 'Vacation Leave' && (b.leave_type as string) === 'Annual Leave'))}
                   onOpenFull={() => openReviewModal(req, 'Approved')}
                   onReviewed={refresh} />
@@ -288,7 +288,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigateTab })
                   const name = person?.full_name || item.employee_name;
                   return <li key={item.id}>
                     <button type="button" className="go-row" aria-label={`View leave details for ${name}`} onClick={() => onNavigateTab(`administration/leave-requests?request=${encodeURIComponent(item.id)}`)}>
-                      {item.employee_avatar?.trim() ? <img src={item.employee_avatar} alt="" className="go-row-avatar" /> : <span className="go-row-avatar" aria-hidden="true">{initials(name)}</span>}
+                      {person?.avatar_url?.trim() ? <img src={person.avatar_url} alt="" className="go-row-avatar" /> : <span className="go-row-avatar" aria-hidden="true">{initials(name)}</span>}
                       <span className="go-row-copy"><strong>{name}</strong><small>{[person?.department || item.employee_department, item.leave_type].filter(Boolean).join(' · ')}</small></span>
                       <span className="go-row-link">Until {formatShortDate(item.end_date)}</span>
                       <ChevronRight size={18} className="go-row-chevron" aria-hidden="true" />

@@ -83,11 +83,11 @@ const MainApp: React.FC = () => {
 
   const mode: WorkspaceMode = user.role === 'admin' ? workspaceMode : 'personal';
   const isAdministration = user.role === 'admin' && mode === 'administration';
-  const handleTabChange = (targetTab: string) => {
+  const handleTabChange = (targetTab: string, options?: { replace?: boolean }) => {
     const target = resolveRoute(user.role, mode, targetTab);
     if (routeHash(target) === routeHash(route)) return true;
     if (!window.dispatchEvent(new Event('workspace:before-navigate', { cancelable: true }))) return false;
-    history.pushState(null, '', routeHash(target)); setRoute(target); routeRef.current = target;
+    history[options?.replace ? 'replaceState' : 'pushState'](null, '', routeHash(target)); setRoute(target); routeRef.current = target;
     try { sessionStorage.setItem(`hr:last-route:${user.id}`, routeHash(target)); } catch {}
     setIsMobileSidebarOpen(false);
     return true;

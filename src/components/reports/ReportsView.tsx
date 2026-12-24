@@ -11,7 +11,7 @@ import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import {
   LeaveRequest,
-  UserProfile,
+  EmployeeEntry,
   LeaveBalance,
   LeaveType,
   OFFICIAL_DEPARTMENTS,
@@ -36,7 +36,7 @@ export const ReportsView: React.FC = () => {
   const { showToast } = useToast();
 
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
-  const [employees, setEmployees] = useState<(UserProfile & { leave_balances: LeaveBalance[] })[]>([]);
+  const [employees, setEmployees] = useState<(EmployeeEntry & { leave_balances: LeaveBalance[] })[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -58,7 +58,7 @@ export const ReportsView: React.FC = () => {
     try {
       const [reqData, empData] = await Promise.all([
         api.getLeaveRequests(),
-        api.getAllEmployees(),
+        api.getEmployeesWithoutPhotos(),
       ]);
       setRequests(reqData);
       setEmployees(empData);

@@ -87,6 +87,12 @@ export interface UserProfile {
   updated_at: string;
 }
 
+/**
+ * An employee as listed for screens that show no photos. The photo is left out,
+ * not empty: such a record must never be saved back as if the photo was removed.
+ */
+export type EmployeeEntry = Omit<UserProfile, 'avatar_url'>;
+
 /** An emergency or medical allowance an employee can still use. */
 export interface CaseByCaseAllowance {
   balance_id: string;
@@ -124,6 +130,7 @@ export interface LeaveRequest {
   employee_name: string;
   employee_email: string;
   employee_department: string;
+  /** Only on older records, and never sent to the browser. Screens show the employee's current photo. */
   employee_avatar?: string;
   leave_type: LeaveType;
   start_date: string;
@@ -173,6 +180,7 @@ export interface HolidayShiftRequest {
   employee_name: string;
   employee_email: string;
   employee_department: string;
+  /** Only on older records, and never sent to the browser. Screens show the employee's current photo. */
   employee_avatar?: string;
   job_title: string;
   is_pc: boolean;
@@ -213,6 +221,8 @@ export interface HolidayEmployeeStatus {
   status: EmployeeHolidayStatusType;
   status_label: string;
   details?: string;
+  /** HR only: a shift this person has on another holiday of the same date. */
+  other_shift?: string;
   shift_request?: HolidayShiftRequest;
   leave_request?: LeaveRequest;
 }

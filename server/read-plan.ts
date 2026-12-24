@@ -7,6 +7,9 @@ export const READ_TABLES = {
   '/dashboard/personal': ['leaveBalances', 'leaveRequests', 'holidays', 'holidayShifts'],
   '/dashboard/administration': ['leaveBalances', 'leaveRequests', 'holidays'],
   '/onboarding/summary': ['onboardingPlans'],
+  '/onboarding/templates': ['onboardingTemplates'],
+  '/onboarding/plans': ['onboardingPlans', 'onboardingFiles', 'onboardingMessages'],
+  '/onboarding/files': ['onboardingPlans', 'onboardingFiles'],
   '/leave-attachments': ['leaveAttachments'],
   '/auth/me': [],
   '/profile': [],
@@ -27,6 +30,7 @@ export const READ_TABLES = {
   '/my-documents': ['employeeDocuments'],
   '/policies': ['hrPolicies'],
   '/announcements': ['announcements', 'announcementReceipts'],
+  '/announcements/image': ['announcements', 'announcementImages'],
   // Reading notifications generates daily reminders: these collections must
   // still be committed atomically, including each task's last_reminded value.
   '/notifications': ['notifications', 'announcements', 'onboardingPlans'],
@@ -38,17 +42,33 @@ export const sessionIdFor = (token: string) => createHash('sha256').update(token
 
 export function readPlanFor(method: string, pathname: string, token: string): ReadPlan | undefined {
   if (!['GET', 'HEAD'].includes(method) || !token) return undefined;
-  const route = pathname.replace(/\/+$/, '').toLowerCase();
+  const route = pathname.replace(/\/$/, '').toLowerCase();
   const key = /^\/employees\/[^/]+\/work-schedule$/.test(route) ? '/work-schedule'
     : /^\/holiday-coverage\/[^/]+$/.test(route) ? '/holiday-coverage'
+    : /^\/onboarding\/(plans|files)\/[^/]+$/.test(route) ? route.slice(0, route.lastIndexOf('/'))
     : /^\/leave-attachments\/[^/]+$/.test(route) ? '/leave-attachments'
     : /^\/documents\/[^/]+\/file$/.test(route) || /^\/admin\/employees\/[^/]+\/documents$/.test(route) ? '/documents'
-    : /^\/announcements\/[^/]+\/report$/.test(route) ? '/announcements' : route;
+    : /^\/announcements\/[^/]+\/report$/.test(route) ? '/announcements'
+    : /^\/announcements\/[^/]+\/images\/[^/]+$/.test(route) ? '/announcements/image' : route;
   const dependencies = READ_TABLES[key as keyof typeof READ_TABLES];
   return {
     sessionId: sessionIdFor(token),
     ...(dependencies ? { tables: ['users', 'sessions', ...dependencies] } : {}),
   };
+}
+
+export type OwnTable = 'notifications' | 'announcementReceipts';
+/**
+ * Routes about someone's own notifications and announcements load only that
+ * person's rows of these tables, instead of everybody's. HR's read report, and
+ * anything that notifies other people, must keep loading the full tables.
+ */
+export function ownTablesFor(method: string, pathname: string): readonly OwnTable[] {
+  const route = pathname.replace(/\/$/, '').toLowerCase();
+  if (/^\/notifications(?:\/|$)/.test(route)) return ['notifications'];
+  if (['GET', 'HEAD'].includes(method) && route === '/announcements') return ['announcementReceipts'];
+  if (method === 'POST' && /^\/announcements\/[^/]+\/(read|acknowledge)$/.test(route)) return ['notifications', 'announcementReceipts'];
+  return [];
 }
 
 /**
@@ -57,7 +77,7 @@ export function readPlanFor(method: string, pathname: string, token: string): Re
  * so their rows are the ones checked and saved.
  */
 export function leaveEmployeeIdFor(method: string, pathname: string, body?: unknown): string | undefined {
-  const route = pathname.replace(/\/+$/, '');
+  const route = pathname.replace(/\/$/, '');
   const schedule = method === 'PATCH' ? /^\/employees\/([a-z0-9_-]+)\/work-schedule$/i.exec(route)?.[1] : undefined;
   if (schedule) return schedule;
   if (method === 'POST' && route.toLowerCase() === '/admin/leave-requests') {
@@ -71,12 +91,16 @@ export function leaveEmployeeIdFor(method: string, pathname: string, body?: unkn
 // but do not need unrelated documents, onboarding or announcement collections.
 const LEAVE_TABLES = ['users', 'sessions', 'leaveBalances', 'leaveRequests', 'leaveTransactions', 'holidays', 'leaveAttachments', 'auditLogs', 'notifications'] as const;
 export function writeTablesFor(method: string, pathname: string) {
-  const route = pathname.replace(/\/+$/, '').toLowerCase();
+  const route = pathname.replace(/\/$/, '').toLowerCase();
   if ((method === 'POST' && (route === '/leave-requests' || route === '/admin/leave-requests')) ||
       (method === 'PATCH' && /^\/leave-requests\/[^/]+\/(review|cancel)$/.test(route)) ||
       (method === 'DELETE' && /^\/leave-requests\/[^/]+$/.test(route))) return [...LEAVE_TABLES];
   if (method === 'PATCH' && route === '/celebrations/visibility') return ['users','sessions','celebrationPreferences'] as const;
   if (method === 'POST' && route === '/celebrations/reaction') return ['users','sessions','celebrationPreferences','celebrationReactions','notifications'] as const;
+  // Clicks in the bell and on an announcement: only the person's own rows (see ownTablesFor).
+  if ((method === 'PATCH' && /^\/notifications\/[^/]+\/read$/.test(route)) || (method === 'POST' && route === '/notifications/mark-all-read') ||
+      (method === 'DELETE' && /^\/notifications(?:\/[^/]+)?$/.test(route))) return ['users', 'sessions', 'notifications'] as const;
+  if (method === 'POST' && /^\/announcements\/[^/]+\/(read|acknowledge)$/.test(route)) return ['users', 'sessions', 'announcements', 'announcementReceipts', 'notifications', 'auditLogs'] as const;
   if (method === 'PATCH' && /^\/employees\/[a-z0-9_-]+\/work-schedule$/.test(route)) return ['users', 'sessions', 'leaveRequests', 'holidays', 'auditLogs', 'notifications'] as const;
   if (method === 'POST' && route === '/employees/import') return ['users', 'sessions', 'leaveBalances', 'auditLogs'] as const;
   if (method === 'POST' && route === '/employees/personal-details/import') return ['users', 'sessions', 'auditLogs'] as const;

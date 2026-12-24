@@ -12,14 +12,15 @@ export function visibleCoverage(coverage: HolidayStaffingCoverage, user: UserPro
   if (user.role === 'admin') return coverage;
   const request = (r: any) => !r || r.employee_id === user.id ? r : {
     id: r.id, employee_id: r.employee_id, employee_name: r.employee_name,
-    employee_email: '', employee_department: r.employee_department, employee_avatar: r.employee_avatar,
+    employee_email: '', employee_department: r.employee_department,
     holiday_id: r.holiday_id, holiday_date: r.holiday_date, holiday_name: r.holiday_name,
     working_hours: r.working_hours, is_pc: r.is_pc, status: r.status,
     start_date: r.start_date, end_date: r.end_date, total_days: r.total_days,
     is_half_day: r.is_half_day, half_day_period: r.half_day_period,
     leave_type: r.leave_type ? 'Out of Office' : undefined,
   };
-  const record = (r: any) => r.employee_id === user.id ? r : {
+  const own = ({ other_shift: _hrOnly, ...r }: any) => r;
+  const record = (r: any) => r.employee_id === user.id ? own(r) : {
     employee_id: r.employee_id, employee_name: r.employee_name, employee_email: '', department: r.department,
     job_title: r.job_title, avatar_url: r.avatar_url, is_pc: r.is_pc,
     status: r.status, status_label: r.status_label,

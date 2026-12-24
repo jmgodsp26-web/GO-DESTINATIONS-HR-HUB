@@ -5,6 +5,7 @@ import { createReadCache } from './readCache';
 import type { OnboardingAssignmentInput, OnboardingPlanView, OnboardingSummary, OnboardingTemplate, OnboardingTemplateInput } from '../types/onboarding';
 import {
   UserProfile,
+  EmployeeEntry,
   LeaveBalance,
   CaseByCaseAllowances,
   CaseByCaseReset,
@@ -48,7 +49,11 @@ async function send<T>(endpoint: string, options: RequestInit = {}): Promise<T> 
     headers,
   });
 
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(() => {
+    // Half a page of information is not usable. A change that was answered did go through.
+    if (response.ok && (options.method || 'GET').toUpperCase() === 'GET') throw new Error('The connection dropped while loading. Please try again.');
+    return {};
+  });
 
   if (!response.ok) {
     if (response.status === 401) {
@@ -57,7 +62,7 @@ async function send<T>(endpoint: string, options: RequestInit = {}): Promise<T> 
         window.dispatchEvent(new CustomEvent('auth:expired', { detail: { message: data.error } }));
       }
     }
-    throw new Error(data.error || 'An unexpected error occurred. Please try again.');
+    throw Object.assign(new Error(data.error || 'An unexpected error occurred. Please try again.'), { status: response.status });
   }
 
   return data as T;
@@ -283,6 +288,10 @@ export const api = {
   async getAllEmployees(): Promise<(UserProfile & { leave_balances: LeaveBalance[] })[]> {
     return request<(UserProfile & { leave_balances: LeaveBalance[] })[]>('/api/employees');
   },
+  /** The same list without photos, which are nearly all of its size, for screens that never show them. */
+  async getEmployeesWithoutPhotos(): Promise<(EmployeeEntry & { leave_balances: LeaveBalance[] })[]> {
+    return request('/api/employees?photos=0');
+  },
 
   async getCelebrations():Promise<any>{return request('/api/celebrations');},
   async reactToCelebration(celebration_id:string,emoji:string|null):Promise<any>{return request('/api/celebrations/reaction',{method:'POST',body:JSON.stringify({celebration_id,emoji})});},
@@ -318,10 +327,12 @@ export const api = {
     });
   },
 
-  async updateEmployee(id: string, updates: Partial<UserProfile> & { password?: string }): Promise<UserProfile> {
+  /** `original` holds what the changed fields were when editing began, so another person's change is not overwritten. */
+  async updateEmployee(id: string, updates: Omit<Partial<UserProfile>, 'is_pc'> & { is_pc?: boolean | null; password?: string; original?: Record<string, unknown>; sent_before?: Record<string, unknown[]> }): Promise<UserProfile> {
     return request<UserProfile>(`/api/employees/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
+      signal: AbortSignal.timeout?.(60000), // no answer after a minute counts as a dropped connection
     });
   },
 

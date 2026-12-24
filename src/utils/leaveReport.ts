@@ -1,4 +1,4 @@
-import type { LeaveBalance, LeaveRequest, UserProfile } from '../types';
+import type { LeaveBalance, LeaveRequest, EmployeeEntry } from '../types';
 import { csvRow } from './csv';
 import type { ReportRange } from './reportPeriod';
 
@@ -46,7 +46,7 @@ export function daysInRange(r: LeaveRequest, range: ReportRange): number {
  * One row per employee with approved leave in the period: days by leave type, the total, and the dates.
  * Built for payroll, so only approved leave counts.
  */
-export function employeeLeaveSummaryCsv(requests: LeaveRequest[], employees: (UserProfile & { leave_balances?: LeaveBalance[] })[], range: ReportRange, types: string[]): string {
+export function employeeLeaveSummaryCsv(requests: LeaveRequest[], employees: (EmployeeEntry & { leave_balances?: LeaveBalance[] })[], range: ReportRange, types: string[]): string {
   const byId = new Map(employees.map(e => [e.id, e]));
   const rows = new Map<string, { req: LeaveRequest; days: Record<string, number>; dates: string[] }>();
   for (const r of requests) {

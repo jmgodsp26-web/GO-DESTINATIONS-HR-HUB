@@ -13,7 +13,7 @@ import rateLimit from 'express-rate-limit';
 import { createServer as createViteServer } from 'vite';
 import { db, policyFileUrl } from './server/db.js';
 import { transact, initializeDatabase } from './server/persistence.js';
-import { readPlanFor, writeTablesFor, sessionIdFor, leaveEmployeeIdFor } from './server/read-plan.js';
+import { readPlanFor, ownTablesFor, writeTablesFor, sessionIdFor, leaveEmployeeIdFor } from './server/read-plan.js';
 import { personalDashboard, administrationDashboard } from './server/dashboard.js';
 import { compressedAssets } from './server/assets.js';
 import { sendJson } from './server/json-response.js';
@@ -199,7 +199,10 @@ app.delete('/api/policies/:id', async (req, res) => {
 // receives a fresh database and router dispatch; failed operations do not persist.
 app.use('/api', async (req: Request, res: Response) => {
   if (req.path === '/health') return res.json({ status: 'ok' });
-  const publicRoute = ['/auth/login', '/auth/logout', '/auth/reset-password'].includes(req.path);
+  // Express accepts capitals and a trailing slash. Every form of an address gets the same rules.
+  const path = req.path.toLowerCase().replace(/\/$/, '');
+  const publicRoute = ['/auth/login', '/auth/logout', '/auth/reset-password'].includes(path);
+  if (publicRoute && req.method !== 'POST') return res.status(404).json({ error: 'API route not found.' });
   if (!publicRoute && !sessionToken(req)) {
     return res.status(401).json({ error: 'Authentication required. Please log in.' });
   }
@@ -211,6 +214,7 @@ app.use('/api', async (req: Request, res: Response) => {
   const initialHeaders = res.getHeaders();
   const readPlan = readPlanFor(req.method, req.path, sessionToken(req));
   const writeTables = writeTablesFor(req.method, req.path);
+  const ownTables = ownTablesFor(req.method, req.path);
   const writeSessionId = writeTables ? sessionIdFor(sessionToken(req)) : undefined;
   // Protected routes first confirm the cookie names a stored session.
   const authSessionId = publicRoute ? undefined : sessionIdFor(sessionToken(req));
@@ -237,8 +241,8 @@ app.use('/api', async (req: Request, res: Response) => {
         res.end = ((body: any) => capture('end', body)) as any;
         apiRouter(req, res, (error?: any) => { if (error) reject(error); else { res.statusCode = 404; capture('json', { error: 'API route not found.' }); } });
       }));
-      return { result: reply, commit: reply.status < 400 || (req.path === '/api/auth/login' && [401, 403, 429].includes(reply.status)) };
-    }, { onboardingFileId, announcementImageId, employeeDocumentId, leaveAttachmentId, legacyDocuments, readPlan, writeTables, writeSessionId, authSessionId, writeLeaveRequestId: writeLeaveRequestId || undefined, writeEmployeeId: writeEmployeeId || undefined });
+      return { result: reply, commit: reply.status < 400 || (path === '/auth/login' && [401, 403, 429].includes(reply.status)) };
+    }, { onboardingFileId, announcementImageId, employeeDocumentId, leaveAttachmentId, legacyDocuments, readPlan, writeTables, ownTables, writeSessionId, authSessionId, writeLeaveRequestId: writeLeaveRequestId || undefined, writeEmployeeId: writeEmployeeId || undefined });
     res.send = send; res.json = json; res.end = end as any;
     res.status(outcome.status);
     for (const [header, value] of Object.entries(outcome.headers)) if (value !== undefined) res.setHeader(header, value);
@@ -513,6 +517,7 @@ apiRouter.delete('/api/leave-requests/:id', authMiddleware, (req: AuthenticatedR
 apiRouter.get('/api/employees', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     const employees = db.getAllEmployees();
+    const photos = req.query.photos !== '0';
     if (req.user?.role !== 'admin') {
       // Data Minimization: Redact sensitive PII (phone, birthday, date of birth, hire date, private ledgers)
       const sanitized = employees.map((e) => ({
@@ -523,7 +528,7 @@ apiRouter.get('/api/employees', authMiddleware, (req: AuthenticatedRequest, res:
         email: e.email,
         department: e.department,
         job_title: e.job_title,
-        avatar_url: e.avatar_url,
+        ...(photos ? { avatar_url: e.avatar_url } : {}),
         status: e.status,
         country: e.country,
         is_pc: e.is_pc,
@@ -531,7 +536,7 @@ apiRouter.get('/api/employees', authMiddleware, (req: AuthenticatedRequest, res:
       }));
       return res.json(sanitized);
     }
-    res.json(employees);
+    res.json(photos ? employees : employees.map(({ avatar_url: _photo, ...employee }) => employee));
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }
@@ -579,7 +584,7 @@ apiRouter.patch('/api/employees/:id', adminOnlyMiddleware, (req: AuthenticatedRe
     const updated = db.updateEmployee(req.params.id, req.body, req.user!);
     res.json(updated);
   } catch (error: any) {
-    res.status(400).json({ error: error.message || 'Failed to update employee.' });
+    res.status(error.status || 400).json({ error: error.message || 'Failed to update employee.' });
   }
 });
 

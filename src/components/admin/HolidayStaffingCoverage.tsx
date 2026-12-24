@@ -15,14 +15,14 @@ import {
   Sparkles,
   ArrowRight,
 } from 'lucide-react';
-import { HolidayStaffingCoverage, UserProfile } from '../../types';
+import { HolidayStaffingCoverage, EmployeeEntry } from '../../types';
 import { HolidayDetailModal } from './HolidayDetailModal';
 import { useHolidayTeam } from '../../hooks/useHolidayTeam';
 import { formatHolidayDate, getCountryFlag } from '../../utils/countryUtils';
 
 interface HolidayStaffingCoverageWidgetProps {
   coverageList: HolidayStaffingCoverage[];
-  allEmployees: (UserProfile & { is_pc?: boolean })[];
+  allEmployees: (EmployeeEntry & { is_pc?: boolean })[];
   onRefresh: () => void;
   onOpenScheduleShift?: (holidayId?: string) => void;
   isLoading?: boolean;

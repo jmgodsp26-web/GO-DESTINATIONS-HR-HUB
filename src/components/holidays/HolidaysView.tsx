@@ -7,7 +7,8 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Holiday, HolidayStaffingCoverage, UserProfile, HolidayType, HolidayScope } from '../../types';
+import { Holiday, HolidayStaffingCoverage, EmployeeEntry, HolidayType, HolidayScope } from '../../types';
+import { HolidayDeleteWarning } from './HolidayDeleteWarning';
 import { api } from '../../services/api';
 import { HolidayDetailModal } from '../admin/HolidayDetailModal';
 import { HolidayShiftRequestModal } from './HolidayShiftRequestModal';
@@ -46,7 +47,7 @@ export const HolidaysView: React.FC = () => {
   const { showToast } = useToast();
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [coverageList, setCoverageList] = useState<HolidayStaffingCoverage[]>([]);
-  const [employees, setEmployees] = useState<UserProfile[]>([]);
+  const [employees, setEmployees] = useState<EmployeeEntry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -114,7 +115,7 @@ export const HolidaysView: React.FC = () => {
       const [holRes, covRes, empRes] = await Promise.all([
         api.getHolidays(),
         api.getAllHolidayCoverage(isAdmin ? undefined : { view: 'personal' }),
-        isAdmin ? api.getAllEmployees() : Promise.resolve([]),
+        isAdmin ? api.getEmployeesWithoutPhotos() : Promise.resolve([]),
       ]);
       if (generation !== loadGeneration.current) return;
       setHolidays(holRes);
@@ -1307,10 +1308,8 @@ export const HolidaysView: React.FC = () => {
               <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl text-[12px] text-slate-500 space-y-1">
                 <p><strong>Country / Scope:</strong> {deletingHoliday.country || 'Company-wide'} ({deletingHoliday.scope})</p>
                 <p><strong>Type:</strong> {deletingHoliday.holiday_type}</p>
-                <p className="text-rose-600 font-medium pt-1">
-                  ⚠️ This will permanently remove this holiday from company calendars and purge associated staffing coverage records.
-                </p>
               </div>
+              <HolidayDeleteWarning holiday={deletingHoliday} coverage={coverageList.find(item => item.holiday.id === deletingHoliday.id)} />
               <div className="flex items-center justify-end space-x-3 pt-2">
                 <button
                   type="button"

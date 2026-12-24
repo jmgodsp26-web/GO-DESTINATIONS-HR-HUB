@@ -52,6 +52,23 @@ try{
  });
  await check('anonymous employee directory denied',async()=>assert.equal((await call('/api/employees')).status,401));
  await check('employee administration denied',async()=>assert.equal((await call('/api/settings','PATCH',{company_name:'Unauthorized'},employee.cookie)).status,403));
+ await check('photo-free employee list leaves the photo out, and an edit based on an old value is refused',async()=>{
+   const photo='data:image/jpeg;base64,U3ludGhldGlj';
+   assert.equal((await call(`/api/employees/${employee.id}`,'PATCH',{avatar_url:photo},admin)).status,200);
+   for(const cookie of [admin,other.cookie]){
+     const full=(await call('/api/employees','GET',undefined,cookie)).data,light=(await call('/api/employees?photos=0','GET',undefined,cookie)).data;
+     assert.equal(full.find(e=>e.id===employee.id).avatar_url,photo);assert.equal(light.length,full.length);
+     assert.ok(light.every(e=>!('avatar_url' in e)),'left out, not empty');
+     assert.deepEqual(light,full.map(({avatar_url,...e})=>e));
+   }
+   const refused=await call(`/api/employees/${employee.id}`,'PATCH',{job_title:'Newer title',original:{job_title:'Not what is stored'}},admin);
+   assert.equal(refused.status,409);assert.match(refused.data.error,/someone else changed the job title/);
+   assert.equal((await call('/api/employees?photos=0','GET',undefined,admin)).data.find(e=>e.id===employee.id).job_title,'Employee');
+   assert.equal((await call(`/api/employees/${employee.id}`,'PATCH',{avatar_url:''},admin)).data.avatar_url,'');
+   const reused=await call('/api/auth/change-password','POST',{current_password:'Personal-Isolated-Employee-938!',new_password:'Personal-Isolated-Employee-938!'},employee.cookie);
+   assert.equal(reused.status,400);assert.match(reused.data.error,/different from your current one/);
+   assert.equal((await call('/api/auth/me','GET',undefined,employee.cookie)).status,200);
+ });
  await check('home address and private contacts are visible only to HR and the employee',async()=>{
    const privateDetails={home_address:'77 Synthetic Lane\nUnit 9\nTestville 4410',personal_email:'private-employee@example.test',personal_phone:'+63 900 000 0000',emergency_contact_name:'Synthetic Guardian',emergency_contact_phone:'+63 900 111 1111',emergency_contact_relationship:'Synthetic Sibling'};
    const saved=await call(`/api/employees/${employee.id}`,'PATCH',privateDetails,admin);
@@ -231,5 +248,5 @@ try{
  });
  await check('bodyless logout works and invalidates session',async()=>{assert.equal((await call('/api/auth/logout','POST',undefined,employee.cookie)).status,200);assert.equal((await call('/api/auth/me','GET',undefined,employee.cookie)).status,401);});
 }finally{const exited=new Promise(r=>child.once('exit',r));child.kill();await exited;await rm(dir,{recursive:true,force:true});}
-assert.equal(results.length,30);
+assert.equal(results.length,31);
 });
